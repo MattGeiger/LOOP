@@ -4,6 +4,7 @@ chosen rotation. Needs ffmpeg and Pillow. Run: python3 tests/test_idle_video.py
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,52 @@ bg_rgb = tuple(int(bg[i:i + 2], 16) for i in (1, 3, 5))
 corner, centre = still.convert("RGB").getpixel((20, 20)), still.convert("RGB").getpixel((960, 540))
 check(max(abs(a - b) for a, b in zip(corner, bg_rgb)) < 6 and centre == (255, 255, 255),
       "other shapes: scaled to fit and centred on the theme background")
+
+# A video of your own: kept as it is when it already suits the screen, otherwise converted with its length and sound.
+def make(name, size, rate, seconds, extra=()):
+    path = os.path.join(tmp, name)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc=size={size}:rate={rate}",
+                    "-f", "lavfi", "-i", "sine", "-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", *extra, path], check=True)
+    return path
+
+
+def streams(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", path],
+                         capture_output=True, text=True, check=True).stdout
+    return sorted(out.split())
+
+
+ready = make("ready.mp4", "1920x1080", 30, 2)
+out = loop_idle_video.convert(ready, os.path.join(tmp, "v0.mp4"))
+check(open(out, "rb").read() == open(ready, "rb").read(), "a 1080p H.264 video is copied as it is")
+for name, rot in (("small.mov", 0), ("small.mkv", 90)):
+    out = loop_idle_video.convert(make(name, "640x360", 60, 3), os.path.join(tmp, name + ".mp4"), rot)
+    st, dur = probe(out)
+    check(st["codec_name"] == "h264" and (st["width"], st["height"]) == (1920, 1080) and st["r_frame_rate"] == "30/1"
+          and abs(dur - 3) < 0.5 and streams(out) == ["audio", "video"],
+          f"{name}, rotate {rot}: H.264 1920x1080, 30 fps, its own length and sound")
+    check(os.path.isfile(os.path.splitext(out)[0] + ".png"), f"{name}: a still for the desktop")
+
+# The idle video is remade when its source changes, even to an older file.
+loop_profile.IDLE_DIR = os.path.join(tmp, "idle")
+source = [landscape]
+real_source = loop_profile.idle_source
+loop_profile.idle_source = lambda rot: source[0]
+loop_idle_video.auto()
+made = open(loop_profile.idle_generated(0), "rb").read()
+source[0] = ready  # an "older" file than the video just made
+os.utime(ready, (1, 1))
+loop_idle_video.auto()
+check(open(loop_profile.idle_generated(0), "rb").read() == open(ready, "rb").read() != made,
+      "switching to an older file remakes the idle video")
+loop_profile.idle_source = real_source
+
+# A video added in setup or Settings is the idle source, ahead of the packaged picture.
+os.environ["LOOP_BRANDING_DIR"] = brand = tempfile.mkdtemp()
+shutil.copy(ready, os.path.join(brand, "idle-screen.mp4"))
+check(loop_profile.idle_source(0) == os.path.join(brand, "idle-screen.mp4"), "your own video comes before packaged art")
+del os.environ["LOOP_BRANDING_DIR"]
 
 # Each display's rotation: from "rotate", or from its orientation.
 os.environ["LOOP_CONFIG_DIR"] = cfg = tempfile.mkdtemp()

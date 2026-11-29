@@ -60,7 +60,7 @@ ICONS = {
     "Organization": "user-group",
     "Video library": "file-video-camera",
     "This display": "monitor",
-    "Pictures": "image-plus",
+    "Media": "image-plus",
     "Colors": "palette",
     "Review": "circle-dashed-check",
     # LOOP Setup and Settings controls
@@ -68,6 +68,7 @@ ICONS = {
     "Look again": "usb",
     "Use readable": "contrast",
     "Choose a picture": "image-plus",
+    "Choose a picture or video": "image-plus",
     "Save settings": "save",
     "Save and set up": "save",
     # Update Software steps

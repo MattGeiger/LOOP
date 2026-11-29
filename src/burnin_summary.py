@@ -17,6 +17,7 @@ import argparse
 import csv
 import glob
 import os
+import sys
 from collections import OrderedDict
 from datetime import datetime, timedelta
 
@@ -48,8 +49,15 @@ def load(paths):
     for p in sorted(paths):
         with open(p, newline="") as fh:
             rows.extend(csv.DictReader(fh))
+    good = []
     for r in rows:
-        r["_ts"] = datetime.fromisoformat(r["timestamp"])
+        try:  # a power cut can leave a half-written row
+            r["_ts"] = datetime.fromisoformat(r["timestamp"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if None not in r.values():
+            good.append(r)
+    rows = good
     rows.sort(key=lambda r: r["_ts"])
     return rows
 

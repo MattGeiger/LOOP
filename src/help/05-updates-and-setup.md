@@ -4,7 +4,7 @@ First setup, settings, software updates, burn-in testing and going live. Every s
 
 ## First Setup
 
-After LOOP is installed, **LOOP Setup** opens by itself at the next login (it is also in the Raspberry Pi menu under **Preferences**). It walks through seven steps: where to start from, your organization, the link to your video library, how this TV is mounted and which USB drive holds the videos, your pictures, your colors, and a final review. **Help** and **About** are at the bottom left of every step. Click a step at the top to go back to it, or forward to a step you have already completed; steps further on stay grey until the ones before them are done.
+After LOOP is installed, **LOOP Setup** opens by itself at the next login (it is also in the Raspberry Pi menu under **Preferences**). It walks through seven steps: where to start from, your organization, the link to your video library, how this TV is mounted (keep **Landscape (normal)**) and which USB drive holds the videos, your logo, icon and idle screen (a picture or a video), your colors, and a final review. **Help** and **About** are at the bottom left of every step. Click a step at the top to go back to it, or forward to a step you have already completed; steps further on stay grey until the ones before them are done.
 
 ![LOOP Setup, the first step](images/setup-wizard.png)
 
@@ -31,7 +31,7 @@ A **SETUP MODE** banner means the display is still being tested. Click **Setup &
 
 ## Settings
 
-Click **Settings** at the bottom of Staff Display Tools to change anything you chose in LOOP Setup: the organization details, the video library link, how this TV is mounted (0°, 90°, 180° or 270°), the logo, icon and idle screen pictures, and the colors. The tabs at the top switch between pages. **Start** changes the look you started from (LOOP's own or an organization's), and can also switch back to that look's pictures; **Open LOOP Setup** there runs the whole setup again, step by step. The **Colors** tab also sets the Staff Tools window's two-tone background. **Save settings** asks for the administrator password. Settings can only be saved while Read-only Mode is off: in Read-only Mode, Settings sends you to **Update Software**, which turns it off for you and offers **Change settings** once it is off.
+Click **Settings** at the bottom of Staff Display Tools to change anything you chose in LOOP Setup: the organization details, the video library link, how this TV is mounted (keep **Landscape (normal)**; turned screens are not supported for now), the logo and icon pictures, the idle screen (a picture or a video), and the colors. The tabs at the top switch between pages. **Start** changes the look you started from (LOOP's own or an organization's), and can also switch back to that look's pictures; **Open LOOP Setup** there runs the whole setup again, step by step. The **Colors** tab also sets the Staff Tools window's two-tone background. **Save settings** asks for the administrator password. Settings can only be saved while Read-only Mode is off: in Read-only Mode, Settings sends you to **Update Software**, which turns it off for you and offers **Change settings** once it is off.
 
 ![Settings, Video library page](images/settings.png)
 

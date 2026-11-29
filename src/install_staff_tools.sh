@@ -32,6 +32,9 @@ install -m 644 "$SRC/staff_admin.py" "$SRC/loop_state.py" "$APP/"
 [ -f "$SRC/temple-logo-white.png" ] && install -m 644 "$SRC/temple-logo-white.png" "$APP/"
 install -m 644 "$SRC/staff_help.py" "$APP/"
 install -m 644 "$SRC/loop_profile.py" "$APP/"
+install -m 644 "$SRC/ui_icons.py" "$SRC/ui_screen.py" "$SRC/settings_ui.py" "$SRC/loop_settings.py" \
+  "$SRC/burnin_summary.py" "$APP/"
+rm -rf "$APP/icons" && cp -R "$SRC/icons" "$APP/icons"
 for f in profile.json site.json; do  # organization profile and this deployment's private settings
   if [ -f "$SRC/$f" ]; then install -m 644 "$SRC/$f" "$APP/$f"; fi
 done

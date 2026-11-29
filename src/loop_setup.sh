@@ -6,7 +6,7 @@
 #
 #   sudo loop-setup --profile <name|dir> --site <site.json> [--user <name>]
 #                   [--drive /dev/sda --erase-drive] [--backup-video <file.mp4>]
-#                   [--idle-image <picture>] [--idle-portrait <picture>] [--logo-file <picture>]...
+#                   [--idle-image <picture|video>] [--idle-portrait <picture|video>] [--logo-file <picture>]...
 #   sudo loop-setup --profile-json <profile.json> --site <site.json> ...   (used by the setup wizard and Settings)
 #   sudo loop-setup --apply        re-apply the settings already in /etc/loop (used after install/upgrade)
 #
@@ -19,9 +19,9 @@
 #   --user          the desktop user who runs the display (default: the auto-login user)
 #   --drive, --erase-drive   ERASE that USB drive and make it the data drive (videos, state, history)
 #   --backup-video  copied to the SD card; plays if the USB drive or its videos are missing
-#   --idle-image    your own idle screen (PNG or JPG, ideally 1920x1080); --idle-portrait: the same for a TV
-#                   mounted on its side (1080x1920). Setup turns the right one into a short H.264 video for
-#                   this display, rotated as its "rotate" setting says (0, 90, 180 or 270 degrees clockwise).
+#   --idle-image    your own idle screen: a picture (PNG or JPG) or video (MP4, MOV, M4V or MKV), ideally
+#                   1920x1080; --idle-portrait: the same for a TV mounted on its side (1080x1920). Setup makes the
+#                   right one into an H.264 video for this display, rotated as its "rotate" setting says.
 set -euo pipefail
 LIB=/usr/lib/loop ETC=/etc/loop STATE=/var/lib/loop
 [ "$(id -u)" -eq 0 ] || { echo "loop-setup must run as root (sudo)." >&2; exit 1; }
@@ -61,7 +61,8 @@ if [ -n "$PROFILE" ]; then
     python3 -m json.tool "$PROFILE/profile.json" >/dev/null
     install -m 644 "$PROFILE/profile.json" "$ETC/profile.json"
     rm -f "$ETC/branding/"*
-    find "$PROFILE" -maxdepth 1 -type f \( -name '*.png' -o -name '*.mp4' -o -name '*.svg' \) \
+    find "$PROFILE" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.mp4' -o -name '*.m4v' \
+      -o -name '*.mov' -o -name '*.mkv' -o -name '*.svg' \) \
       -exec install -m 644 {} "$ETC/branding/" \;
     say "profile $(basename "$PROFILE") applied ($(ls "$ETC/branding" | wc -l | tr -d ' ') artwork files)"
   fi
@@ -136,15 +137,17 @@ if [ -n "$BACKUP" ]; then install -m 644 "$BACKUP" "$STATE/backup.mp4"; say "bac
 ICON_SRC="$(P asset staff-icon.png)"
 [ -n "$ICON_SRC" ] && install -m 644 "$ICON_SRC" "$STATE/staff-icon.png"
 
-# 7. Idle screen: your own picture (optional), always played as a video (a still picture runs the Pi hotter).
-idle_in() {  # picture, name: kept as the profile's idle art (PNG or JPG)
+# 7. Idle screen: your own picture or video (optional), always played as a video (a still picture runs the Pi hotter).
+idle_in() {  # file, name: kept as the profile's idle art, replacing an earlier picture or video
   local ext="${1##*.}"; ext="$(echo "$ext" | tr 'A-Z' 'a-z')"; [ "$ext" = jpeg ] && ext=jpg
-  case "$ext" in png|jpg) ;; *) echo "loop-setup: $1 must be a PNG or JPG picture" >&2; exit 1 ;; esac
-  rm -f "$ETC/branding/$2.png" "$ETC/branding/$2.jpg"
+  case "$ext" in png|jpg|mp4|m4v|mov|mkv) ;;
+    *) echo "loop-setup: $1 must be a PNG or JPG picture, or an MP4, MOV, M4V or MKV video" >&2; exit 1 ;;
+  esac
+  rm -f "$ETC/branding/$2".{png,jpg,mp4,m4v,mov,mkv}
   install -m 644 "$1" "$ETC/branding/$2.$ext"
 }
-[ -z "$IDLE" ] || { idle_in "$IDLE" idle-screen; say "idle picture stored"; }
-[ -z "$IDLE_P" ] || { idle_in "$IDLE_P" idle-screen-portrait; say "portrait idle picture stored"; }
+[ -z "$IDLE" ] || { idle_in "$IDLE" idle-screen; say "idle screen stored"; }
+[ -z "$IDLE_P" ] || { idle_in "$IDLE_P" idle-screen-portrait; say "portrait idle screen stored"; }
 bash "$LIB/setup_bootsplash.sh" | sed 's/^bootsplash: /loop-setup: boot screen: /'
 python3 "$LIB/loop_idle_video.py" --auto $([ "$RESET" = 1 ] && echo --force) | sed 's/^loop-idle-video: /loop-setup: /'
 

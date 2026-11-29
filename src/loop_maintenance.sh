@@ -85,5 +85,5 @@ case "${1:-status}" in
     PY "s.set_mode('setup')"
     echo "Setup Mode is on. Open Staff Display Tools > Setup & burn-in." ;;
   *)
-    sed -n '7,14p' "$0"; exit 2 ;;
+    grep '^#   loop-maintenance ' "$0" | cut -c5-; exit 2 ;;
 esac

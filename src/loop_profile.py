@@ -150,6 +150,8 @@ def fill(text):
 
 
 ROTATIONS = (0, 90, 180, 270)
+PICTURE_TYPES = ("png", "jpg")
+VIDEO_TYPES = ("mp4", "m4v", "mov", "mkv")  # what the player plays; an idle screen can be any of these too
 ORIENTATION_ROTATE = {"landscape": 0, "portrait-cw": 90, "landscape-flipped": 180, "portrait-ccw": 270}
 IDLE_DIR = os.path.join(STATE_DIR, "idle")  # idle videos made by loop-idle-video
 
@@ -171,11 +173,13 @@ def display(hostname=None):
 
 
 def idle_source(rotate):
-    """The idle still to make this display's idle video from: portrait art for a display turned 90 or 270
-    degrees (when there is some), otherwise the landscape art. A picture given to loop-setup (in
-    /etc/loop/branding) always comes before the packaged profile's art."""
-    names = (["idle-screen-portrait.png", "idle-screen-portrait.jpg"] if rotate in (90, 270) else []) + \
-            ["idle-screen.png", "idle-screen.jpg", "idle.png"]
+    """The picture or video to make this display's idle video from: portrait art for a display turned 90 or 270
+    degrees (when there is some), otherwise the landscape art. A file given to loop-setup (in
+    /etc/loop/branding) always comes before the packaged profile's art. A still comes before a video of the same
+    name, because a profile's idle-screen.mp4 is usually already made from its idle-screen.png."""
+    types = PICTURE_TYPES + VIDEO_TYPES
+    names = ([f"idle-screen-portrait.{e}" for e in types] if rotate in (90, 270) else []) + \
+            [f"idle-screen.{e}" for e in types] + ["idle.png"]
     own = [d for d in (os.environ.get("LOOP_BRANDING_DIR"), "/etc/loop/branding") if d]
     for dirs in (own, _branding_dirs()):  # the organization's own pictures before any packaged ones
         for n in names:

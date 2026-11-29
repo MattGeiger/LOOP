@@ -281,7 +281,7 @@ nav.goto_step(3)
 results.append(("a fresh wizard ignores a jump ahead", nav.step == 0))
 nav.step = 1
 nav.show_step()
-nav.steps.get_children()[4].clicked()  # Pictures: not reached yet
+nav.steps.get_children()[4].clicked()  # Media: not reached yet
 results.append(("a muted step ignores a click", nav.step == 1))
 results.append(("steps not reached look muted",
                 all(p.get_style_context().has_class("step-muted") for p in nav.steps.get_children()[2:])))

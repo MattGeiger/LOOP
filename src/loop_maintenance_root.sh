@@ -12,11 +12,13 @@
 #   check            refresh package lists; print one line per group: GROUP<TAB>COUNT<TAB>names
 #   update GROUP...  install updates for the groups named (all | system | vlc | connect | chromium)
 #   repair           finish an interrupted install (dpkg --configure -a; apt-get -f install)
-#   ssh-off          stop and disable SSH (Go Live; raspi-config do_ssh 1)
+#   ssh-off          stop and disable SSH (Go Live; raspi-config do_ssh 1). In Read-only Mode it is also turned
+#                    off on the card underneath (overlayroot-chroot), or the restart would bring it back
 #   ssh-on           enable and start SSH (raspi-config do_ssh 0)
 #   reboot           restart now
 #   settings DIR [DRIVE]  apply settings from the setup wizard or Settings: DIR (the caller's own folder under
-#                    /run/user/<uid>) holds profile.json, site.json and optional pictures; DRIVE (a whole USB
+#                    ~/.cache, on disk so an idle video fits) holds profile.json, site.json and optional pictures
+#                    and idle videos; DRIVE (a whole USB
 #                    disk, setup wizard only) is ERASED and becomes the data drive. Files are copied into a
 #                    root-only folder and checked (loop_settings.py check) before loop-setup installs them.
 #
@@ -130,6 +132,14 @@ case "${1:-}" in
   ssh-off)
     raspi-config nonint do_ssh 1
     if systemctl is-enabled ssh >/dev/null 2>&1; then echo "ERROR: SSH is still enabled." >&2; exit 1; fi
+    if [ "$(findmnt -n -o FSTYPE /)" = "overlay" ]; then
+      # So far only the memory layer changed. Disable it on the SD card itself, then check the card.
+      for unit in ssh.service ssh.socket; do overlayroot-chroot systemctl disable "$unit" >/dev/null 2>&1 || true; done
+      state="$(systemctl --root=/media/root-ro is-enabled ssh 2>/dev/null || true)"
+      if [ "$state" != disabled ] && [ "$state" != masked ]; then
+        echo "ERROR: SSH would come back after a restart (could not turn it off in Read-only Mode)." >&2; exit 1
+      fi
+    fi
     echo "SSH is off." ;;
   ssh-on)
     raspi-config nonint do_ssh 0
@@ -141,9 +151,12 @@ case "${1:-}" in
     require_rw
     src="${2:-}"; drive="${3:-}"
     caller="${PKEXEC_UID:-${SUDO_UID:-0}}"
-    case "$src" in "/run/user/$caller/loop-settings-"*) ;; *) echo "ERROR: settings must come from your own runtime folder." >&2; exit 2 ;; esac
+    home="$(getent passwd "$caller" | cut -d: -f6)"
+    case "${src#"$home/.cache/loop-settings-"}" in
+      "$src"|*/*) echo "ERROR: settings must come from your own settings folder." >&2; exit 2 ;;
+    esac
     [ -d "$src" ] && [ ! -L "$src" ] && [ "$(stat -c %u "$src")" = "$caller" ] || { echo "ERROR: $src is not your settings folder." >&2; exit 2; }
-    work="$(mktemp -d /run/loop-settings.XXXXXX)"; trap 'rm -rf "$work"' EXIT
+    work="$(mktemp -d /var/tmp/loop-settings.XXXXXX)"; trap 'rm -rf "$work"' EXIT
     for f in "$src"/*; do
       [ -f "$f" ] && [ ! -L "$f" ] || continue
       case "$(basename "$f")" in *[!A-Za-z0-9._-]*) continue ;; esac
@@ -153,10 +166,10 @@ case "${1:-}" in
     args=(--profile-json "$work/profile.json" --site "$work/site.json")
     [ -f "$work/reset-branding" ] && args+=(--reset-branding)
     for f in "$work"/logo-white.* "$work"/staff-icon.png; do [ -f "$f" ] && args+=(--logo-file "$f"); done
-    [ -f "$work/idle-screen.png" ] && args+=(--idle-image "$work/idle-screen.png")
-    [ -f "$work/idle-screen.jpg" ] && args+=(--idle-image "$work/idle-screen.jpg")
-    [ -f "$work/idle-screen-portrait.png" ] && args+=(--idle-portrait "$work/idle-screen-portrait.png")
-    [ -f "$work/idle-screen-portrait.jpg" ] && args+=(--idle-portrait "$work/idle-screen-portrait.jpg")
+    for e in png jpg mp4 m4v mov mkv; do
+      if [ -f "$work/idle-screen.$e" ]; then args+=(--idle-image "$work/idle-screen.$e"); fi
+      if [ -f "$work/idle-screen-portrait.$e" ]; then args+=(--idle-portrait "$work/idle-screen-portrait.$e"); fi
+    done
     if [ -n "$drive" ]; then
       [ "$(lsblk -dno TRAN,TYPE "$drive" 2>/dev/null | tr -s ' ')" = "usb disk" ] || { echo "ERROR: $drive is not a USB drive." >&2; exit 2; }
       args+=(--drive "$drive" --erase-drive)

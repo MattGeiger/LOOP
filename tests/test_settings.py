@@ -115,5 +115,33 @@ os.remove(os.path.join(d, "evil.sh"))
 json.dump(dict(profile, theme={"accent": "#111111"}), open(os.path.join(d, "profile.json"), "w"))
 check(any(p.startswith("theme") for p in S.check_dir(d)), "an unreadable theme is refused")
 
+# Video idle screens
+vd = tempfile.mkdtemp()
+json.dump(profile, open(os.path.join(vd, "profile.json"), "w"))
+json.dump(site, open(os.path.join(vd, "site.json"), "w"))
+shutil.copy(os.path.join(ROOT, "profiles", "default", "idle-screen.mp4"), os.path.join(vd, "idle-screen.mp4"))
+check(S.check_dir(vd) == [], f"an MP4 idle screen passes {S.check_dir(vd)}")
+shutil.copy(os.path.join(ROOT, "profiles", "default", "idle-screen.png"), os.path.join(vd, "idle-screen.png"))
+check(any("more than one idle-screen" in p for p in S.check_dir(vd)), "two idle screens at once are refused")
+os.remove(os.path.join(vd, "idle-screen.png"))
+open(os.path.join(vd, "idle-screen.mp4"), "w").write("not a video")
+check(any("file.idle" in p for p in S.check_dir(vd)), "a fake video is refused")
+check("file.logo" in S.validate(dict(good, **{"file.logo": os.path.join(ROOT, "profiles", "default", "idle-screen.mp4")})),
+      "the logo still has to be a picture")
+
+# Saving keeps what a custom profile sets beyond the form.
+os.environ["LOOP_CONFIG_DIR"] = custom_dir = tempfile.mkdtemp()
+custom = {"identity": {"organization": "Example Org", "branding_notice": "Not open source."},
+          "theme": {"text": "#fefefe", "link": "#99ccff", "glow1": "#123456"}}
+json.dump(custom, open(os.path.join(custom_dir, "profile.json"), "w"))
+json.dump({}, open(os.path.join(custom_dir, "site.json"), "w"))
+S.loop_profile.load(refresh=True)
+kept, _s = S.build(S.current(), {})
+check(kept["identity"] == custom["identity"] and kept["theme"] == custom["theme"],
+      f"a custom profile's notice and theme colors are kept {kept}")
+cleared, _s = S.build(dict(S.current(), **{"identity.organization": ""}), {})
+check("organization" not in cleared["identity"] and cleared["identity"]["branding_notice"],
+      "a setting put back to the default is removed, the rest stays")
+
 print("all passed" if not fails else f"{len(fails)} failed")
 sys.exit(1 if fails else 0)

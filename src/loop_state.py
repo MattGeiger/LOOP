@@ -167,7 +167,7 @@ def start_test_now(settings):
 
 def mark_test_pending(settings):
     """Read-only test: starts automatically at the next boot (once read-only is active)."""
-    save_burnin(settings=settings, test={"state": "pending_restart", "requested": now_iso(),
+    save_burnin(settings=settings, test={"state": "pending_restart", "requested": now_iso(), "boot": boot_id(),
                                          "settings": dict(settings)})
 
 
@@ -177,6 +177,8 @@ def promote_pending_test():
     t = b["test"]
     if t.get("state") != "pending_restart":
         return None
+    if t.get("boot") and t["boot"] == boot_id():
+        return None  # the restart it waits for has not happened yet
     want_ro = t.get("settings", b["settings"]).get("read_only", True)
     if want_ro != ro_now():
         t = dict(t, state="aborted", stopped=now_iso(),

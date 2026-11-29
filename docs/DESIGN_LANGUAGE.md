@@ -61,7 +61,7 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | Organization | `user-group` |
 | Video library | `file-video-camera` (the library is where new videos come from, like **Get a new video**) |
 | This display | `monitor` |
-| Pictures | `image-plus` |
+| Media | `image-plus` |
 | Colors | `palette` |
 | Review | `circle-dashed-check` |
 
@@ -70,7 +70,7 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | Start (the wizard's first button) | `circle-fading-play` |
 | Open LOOP Setup (step by step) | `circle-fading-play` |
 | Look again (USB drive) | `usb` |
-| Choose a picture… | `image-plus` |
+| Choose a picture…, Choose a picture or video… | `image-plus` |
 | Use readable #… | `contrast` |
 | Save settings, Save and set up | `save` |
 

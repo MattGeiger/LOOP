@@ -17,7 +17,7 @@ the display from anywhere through Raspberry Pi Connect, using a simple, mouse-on
 
 LOOP is part of the same family as LOTTO and FEED, by Matt Geiger, Temple Consulting, LLC.
 
-> **Version 1.0.** Nothing organization-specific is written into the code; it comes from a profile and a site
+> **Version 1.2.** Nothing organization-specific is written into the code; it comes from a profile and a site
 > file (below). [CHANGELOG.md](CHANGELOG.md) lists what's in each release and [docs/ROADMAP.md](docs/ROADMAP.md)
 > what's next.
 
@@ -56,6 +56,17 @@ Staff run the display from **Staff Display Tools**, over Raspberry Pi Connect, w
 | ![Update Software: four steps, with updates grouped by system, VLC, Pi Connect and Chromium](docs/screenshots/update-software.png) | ![A Help guide for changing the video, with steps and a contents list](docs/screenshots/help.png) |
 
 The pictures come from the Docker screenshot bench (`sim/docker`) with LOOP's default profile.
+
+## Screen orientation
+
+LOOP supports a TV in its normal **landscape** position only. **Rotated displays (on their side or upside down) are
+not supported for now.** Over Raspberry Pi Connect screen sharing, pointer positions in the viewer's window don't
+match a rotated screen, which makes remote mouse control unreliable. Leave the Pi's screen orientation at normal and
+LOOP's **How the TV is mounted** at **Landscape (normal)**.
+
+The `rotate` setting, its choices in LOOP Setup and Settings, `--idle-portrait` and `loop-idle-video --rotate` are
+still in the code. They turn videos and the idle screen only (never the Pi's screen or LOOP's windows) and are not
+a supported way to run a display.
 
 ## Configuration
 
@@ -103,18 +114,20 @@ it looks the same on any HD television. Below 720p only the middle of a window s
 ## Setup wizard and Settings
 
 After `apt install`, **LOOP Setup** opens at the next login (or from the menu, or `loop-setup-wizard`). It asks for
-the organization's details, the video library link, how the TV is mounted, the data drive, pictures and colors,
+the organization's details, the video library link, how the TV is mounted, the data drive, media and colors,
 checks everything (including WCAG contrast) and saves with the administrator password. The same pages are in
 Staff Display Tools > **Settings** for later changes. Both write the same two files through `loop-setup`.
 
 ## Idle screen
 
-The idle screen always plays as a short H.264 video, because VLC showing a still picture runs the Pi hotter.
-`loop-setup` makes it from the profile's idle picture (or your own: `--idle-image`, and `--idle-portrait` for a TV
-on its side), turned by the display's `rotate` setting. To convert a picture by hand:
+The idle screen shows when there is no video to play, and when staff click **Show idle screen**. It can be a
+picture or a video of your own (MP4, MOV, M4V or MKV, up to 500 MB). It always plays as an H.264 video, because
+VLC showing a still picture runs the Pi hotter. `loop-setup` makes it from the profile's idle art (or your own:
+`--idle-image`). A video keeps
+its length and sound; converting a long one on a Pi takes several minutes. To convert a file by hand:
 
 ```bash
-loop-idle-video picture.png --rotate 90
+loop-idle-video picture-or-video.mp4
 ```
 
 ## Pi Imager image

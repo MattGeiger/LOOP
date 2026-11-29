@@ -45,7 +45,7 @@ class GtkNS(types.SimpleNamespace):
 Gtk = GtkNS(Window=W, Box=W, Label=W, Button=W, Grid=W, Scale=W, SpinButton=W, CheckButton=W,
             RadioButton=W, ProgressBar=W, TextView=W, ScrolledWindow=W, Image=W, CssProvider=W, StyleContext=W,
             events_pending=lambda: False, main_iteration_do=lambda *a: None, main=lambda: None, main_quit=lambda *a: None)
-for e in ("PolicyType","Justification","Orientation","PositionType","WindowPosition","ReliefStyle","WrapMode","Align"):
+for e in ("PackType","PolicyType","Justification","Orientation","PositionType","WindowPosition","ReliefStyle","WrapMode","Align"):
     setattr(Gtk, e, mock.MagicMock())
 GLib = types.SimpleNamespace(Error=Exception, markup_escape_text=lambda t: t, timeout_add_seconds=lambda *a: 1,
                              timeout_add=lambda *a: 1, idle_add=lambda f, *a: f(*a))
@@ -117,13 +117,45 @@ main.refresh(); print("banner:", main.banner_text.get_text())
 btn=W(); btn._child=W(); sw.do_stop(btn); sw.do_stop(btn); print("after stop:", loop_state.burnin()["test"]["state"])
 sw.unlocked=True; sw.show_current(); sw.w_hours._val=0; sw.w_ro._active=False; sw.w_temp._val=80; sw.w_mem._val=80; sw.w_drop._val=0.001
 sw.do_start(); print("rw test pending:", loop_state.burnin()["test"]["state"], calls[-2:])
-FAKE["ro"]=False; print("promote:", loop_state.promote_pending_test()["state"], "retention", loop_state.retention_hours())
+assert loop_state.promote_pending_test() is None, "a pending test must wait for the restart"
+assert loop_state.burnin()["test"]["state"] == "pending_restart"
+BOOT[0]="b6"; FAKE["ro"]=False; print("promote:", loop_state.promote_pending_test()["state"], "retention", loop_state.retention_hours())
 # go live
 calls.clear(); sw.p_golive(); sw.do_golive(); print("first golive click:", sw.msg.get_text()); sw.do_golive()
 print("golive calls", calls, "mode", loop_state.mode(), "retention", loop_state.retention_hours())
 print(staff_tools.status_text.__name__, "ok")
 main.open_about(); print("about open:", main.about_win is not None); main.open_about()
 import staff_tools as st; print(st.about_info()["facts"][0])
+
+# --- Settings: a confirmed drive erase and a picture reset happen once, never again on the next save
+import settings_ui
+FAKE["ro"] = False
+settings_ui.usb_drives = lambda: [("/dev/sda", "USB drive (/dev/sda)")]
+real_ismount = os.path.ismount
+os.path.ismount = lambda p: False
+st_win = settings_ui.SettingsWindow(main)
+st_win.values["content.library_url"] = "https://example.org/v"
+st_win.switch("display")
+assert st_win.drive == "/dev/sda" and st_win.drive_problem(), "erasing needs the tick"
+st_win.erase_confirmed = True
+st_win.switch("organization")
+os.environ["HOME"] = tempfile.mkdtemp()
+settings_ui.S.validate = lambda values: {}
+settings_ui.S.build = lambda values, site: ({}, {})  # the fake widgets hold no real values
+st_win.form = None
+saved_args = []
+def keep_args(args, on_done, on_line=None, log_path=None):
+    saved_args.append(args); on_done(0, "ok")
+staff_admin.run_root = keep_args
+st_win.reset_pictures = True
+st_win.save(st_win.saved)
+st_win.save(st_win.saved)
+os.path.ismount = real_ismount
+staff_admin.run_root = fake_root
+assert saved_args[0][-1] == "/dev/sda" and len(saved_args[0]) == 3, saved_args
+assert len(saved_args[1]) == 2 and not st_win.reset_pictures, saved_args
+assert os.path.dirname(saved_args[0][1]) == os.path.join(os.environ["HOME"], ".cache")
+print("settings: drive erased once")
 
 import staff_help as sh
 gs = sh.load_guides(); print("guides:", [(g["slug"], len(g["blocks"])) for g in gs])

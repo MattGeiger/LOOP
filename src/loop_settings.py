@@ -21,18 +21,22 @@ import math
 import os
 import re
 import socket
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import loop_profile  # noqa: E402
+
+IDLE_TYPES = loop_profile.PICTURE_TYPES + loop_profile.VIDEO_TYPES
+MAX_PICTURE_BYTES, MAX_VIDEO_BYTES = 20_000_000, 500_000_000
 
 PAGES = [
     ("organization", "Organization", "Who the displays belong to and who staff contact for help."),
     ("library", "Video library", "Where staff download the approved videos for the displays."),
     ("display", "This display", "How this TV is mounted. The Pi's own picture always stays landscape; "
                                 "videos and the idle screen are turned to suit the TV."),
-    ("pictures", "Pictures", "The logo, the Staff Tools icon and the idle screen. Leave a picture unchanged to keep "
-                             "the current one."),
+    ("pictures", "Media", "The logo, the Staff Tools icon and the idle screen (a picture or a video). Leave one "
+                             "unchanged to keep the current one."),
     ("colors", "Colors", "Every color is checked for readable contrast (WCAG 2.2) before it can be saved."),
 ]
 
@@ -82,12 +86,12 @@ FIELDS = [
      {"name": "logo-white", "types": ("png", "svg")}),
     ("file.icon", "pictures", "image", "Staff Tools icon", "Square, at least 256 x 256 pixels (PNG).", "file",
      {"name": "staff-icon", "types": ("png",)}),
-    ("file.idle", "pictures", "image", "Idle screen picture",
-     "1920 x 1080 (PNG or JPG). Shown when no video is playing; played as a video to keep the Pi cool.", "file",
-     {"name": "idle-screen", "types": ("png", "jpg")}),
+    ("file.idle", "pictures", "image", "Idle screen",
+     "A picture (PNG or JPG) or video (MP4, MOV, M4V or MKV), ideally 1920 x 1080. Shown when no other video is "
+     "playing.", "file", {"name": "idle-screen", "types": IDLE_TYPES}),
     ("file.idle_portrait", "pictures", "image", "Idle screen for a TV on its side",
-     "1080 x 1920 (PNG or JPG). Used instead of the one above when the TV is mounted on its side.", "file",
-     {"name": "idle-screen-portrait", "types": ("png", "jpg")}),
+     "A picture or video, ideally 1080 x 1920. Used instead of the one above when the TV is mounted on its side.",
+     "file", {"name": "idle-screen-portrait", "types": IDLE_TYPES}),
 ]
 FIELD = {f[0]: f for f in FIELDS}
 SITE_KEYS = ("identity.contact", "content.library_url")
@@ -218,7 +222,9 @@ def gradient_theme(theme, top, bottom):
 def full_theme(values, base=None):
     """The Staff Display Tools theme the values describe: the base profile's, with the chosen background and
     button colors applied only where they differ from it."""
-    t = dict(base_config(base or values.get("base") or base_name())["theme"])
+    name = base or values.get("base") or base_name()
+    t = dict(base_config(name)["theme"])
+    t.update(local_profile(name).get("theme") or {})
     top, bottom = values.get("theme.bg_start"), values.get("theme.bg_end")
     if is_color(top) and is_color(bottom) and (top.lower(), bottom.lower()) != (t["bg_start"], t["bg_end"]):
         t = gradient_theme(t, top, bottom)
@@ -289,6 +295,18 @@ def _set(d, dotted, value):
     d[parts[-1]] = value
 
 
+def _unset(d, dotted):
+    """Remove a dotted key, and any section that leaves empty."""
+    part, _dot, rest = dotted.partition(".")
+    if rest and isinstance(d.get(part), dict):
+        _unset(d[part], rest)
+        if d[part]:
+            return
+    elif rest:
+        return
+    d.pop(part, None)
+
+
 def base_name():
     return loop_profile.get("basedOn", "") or "default"
 
@@ -303,6 +321,13 @@ def base_config(name):
         except (OSError, ValueError):
             pass
     return merged
+
+
+def local_profile(base):
+    """The installed profile.json, if it builds on the same starting point: it may set things the forms don't
+    (a branding notice, more theme colors), which saving must keep."""
+    local = loop_profile._read("profile.json")
+    return local if isinstance(local, dict) and (local.get("basedOn") or "default") == base else {}
 
 
 def packaged_profiles():
@@ -393,21 +418,42 @@ PICTURE_MAGIC = {"png": [b"\x89PNG\r\n\x1a\n"], "jpg": [b"\xff\xd8\xff"]}
 
 
 def picture_problem(path, types):
-    """Why a picture file can't be used, or None. Never follows a symbolic link."""
+    """Why a picture (or, for an idle screen, a video) can't be used, or None. Never follows a symbolic link."""
     ext = os.path.splitext(path)[1].lower().lstrip(".").replace("jpeg", "jpg")
     if ext not in types:
-        return "Use a " + " or ".join(t.upper() for t in types) + " file."
+        names = [t.upper() for t in types]
+        return "Use a " + ", ".join(names[:-1]) + (" or " if names[:-1] else "") + names[-1] + " file."
     if os.path.islink(path) or not os.path.isfile(path):
         return "That file can't be read."
-    if os.path.getsize(path) > 20_000_000:
-        return "That file is too large (over 20 MB)."
-    head = open(path, "rb").read(512)
+    video = ext in loop_profile.VIDEO_TYPES
+    limit = MAX_VIDEO_BYTES if video else MAX_PICTURE_BYTES
+    if os.path.getsize(path) > limit:
+        return f"That file is too large (over {limit // 1_000_000} MB)."
+    with open(path, "rb") as f:
+        head = f.read(512)
+    if video:
+        return video_problem(path, ext, head)
     if ext == "svg":
         if b"<svg" not in head and b"<?xml" not in head:
             return "That isn't an SVG picture."
     elif not any(head.startswith(m) for m in PICTURE_MAGIC[ext]):
         return f"That isn't a {ext.upper()} picture."
     return None
+
+
+def video_problem(path, ext, head):
+    bad = f"That isn't a playable {ext.upper()} video."
+    if ext == "mkv":
+        if not head.startswith(b"\x1a\x45\xdf\xa3"):
+            return bad
+    elif head[4:8] not in (b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"):
+        return bad
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type",
+                            "-of", "csv=p=0", path], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None  # without ffprobe (a test machine), the file's header has to do
+    return None if r.returncode == 0 and "video" in r.stdout else bad
 
 
 # ------------------------------------------------------------------ building the files
@@ -417,7 +463,8 @@ def build(values, existing_site=None, hostname=None):
     host = hostname or socket.gethostname()
     base = values.get("base") or base_name()
     ref = base_config(base)
-    profile = {"schemaVersion": 1, "basedOn": base}
+    profile = copy.deepcopy(local_profile(base))
+    profile.update(schemaVersion=1, basedOn=base)
     site = copy.deepcopy(existing_site) if existing_site else {}
     for key, _page, kind, _label, _help, where, _opt in FIELDS:
         if kind == "image" or where == "display":
@@ -435,10 +482,14 @@ def build(values, existing_site=None, hostname=None):
             _set(site, key, val)
         elif val != (_get(ref, key).lower() if kind == "color" and is_color(_get(ref, key)) else _get(ref, key)):
             _set(profile, key, val)
+        else:
+            _unset(profile, key)
     theme = full_theme(values, base)
     changed = {k: v for k, v in theme.items() if v != ref["theme"].get(k)}
     if changed:
         profile["theme"] = changed
+    else:
+        profile.pop("theme", None)
     disp = site.setdefault("displays", {}).setdefault(host, {})
     disp["label"] = (values.get("display.label") or host).strip()
     disp["rotate"] = int(values.get("display.rotate") or 0)
@@ -491,6 +542,9 @@ def check_dir(d):
                     values[key] = p
     problems += [f"{k}: {v}" for k, v in validate(values).items()]
     problems += [f"theme: {p}" for p in theme_problems(merged["theme"])]
+    for *_x, opt in FIELDS:
+        if "name" in opt and len([e for e in opt["types"] if os.path.lexists(os.path.join(d, f"{opt['name']}.{e}"))]) > 1:
+            problems.append(f"more than one {opt['name']} file")
     extra = [f for f in os.listdir(d) if f not in ("profile.json", "site.json", RESET_MARK) and
              os.path.splitext(f)[0] not in {o["name"] for *_x, o in FIELDS if "name" in o}]
     problems += [f"unexpected file {f}" for f in extra]

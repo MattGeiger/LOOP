@@ -13,7 +13,11 @@ Use the **mouse only**. Keyboard shortcuts are unreliable over Raspberry Pi Conn
 1. Sign in to **Raspberry Pi Connect**.
 2. Open **Screen sharing** for the display you want to work on.
 
-A display whose TV is mounted sideways (portrait) shows its picture turned on your computer. That is normal.
+## Screen Orientation
+
+LOOP supports a TV in its **normal landscape** position only. A TV on its side or upside down is **not supported** for now: over Raspberry Pi Connect, the pointer on your computer doesn't line up with a turned screen, so clicks land in the wrong place.
+
+Leave the screen orientation settings as they are: don't turn the screen in the Raspberry Pi's **Screen Configuration**, and keep **Settings > This display** on **Landscape (normal)**.
 
 ## Open Staff Display Tools
 
@@ -30,4 +34,4 @@ While Staff Display Tools is open the video pauses, so it never covers the windo
 
 The window closes by itself after 10 minutes without use, so it never stays on the public screen.
 
-The **version** under the heading (for example "Version 0.6.0") opens **Release Notes**: what changed in each update, newest first.
+The **version** under the heading (for example "Version 1.2.0") opens **Release Notes**: what changed in each update, newest first.

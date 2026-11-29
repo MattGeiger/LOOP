@@ -4,7 +4,7 @@
 """The setup wizard and the Settings window: one set of forms for LOOP's settings (loop_settings.FIELDS).
 
 SetupWizard (the `loop-setup-wizard` command; opens by itself at the first login after LOOP is installed, until a
-display is set up) walks through Start, Organization, Video library, This display, Pictures, Colors and Review,
+display is set up) walks through Start, Organization, Video library, This display, Media, Colors and Review,
 then saves. SettingsWindow (Staff Display Tools > Settings) shows the same pages for changes after setup.
 
 Saving writes profile.json, site.json and any new pictures to a private folder, and the privileged helper
@@ -68,7 +68,7 @@ FULL_HEIGHT = 640  # design pixels (ui_screen): the tallest page fits at 720p
 WIZARD_LOCK = "loop-setup-wizard.pid"  # in the runtime folder while the wizard is open (the player waits)
 SETTINGS_PAGES = [("start", "Start", "Choose the look to start from. Switching replaces the organization details, "
                                      "names and colors with that profile's; Save settings applies it.")] + S.PAGES
-WIZARD_STEPS = ["Start", "Organization", "Video library", "This display", "Pictures", "Colors", "Review"]
+WIZARD_STEPS = ["Start", "Organization", "Video library", "This display", "Media", "Colors", "Review"]
 PAGE_OF_STEP = {1: "organization", 2: "library", 3: "display", 4: "pictures", 5: "colors"}
 PROFILE_NOTES = {"default": "LOOP's own look (Temple Consulting). Change the pictures and colors to your own."}
 
@@ -101,6 +101,10 @@ def data_drive_disk():
                               timeout=5).stdout.strip() or os.path.basename(src)
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def takes_video(opt):
+    return any(t in loop_profile.VIDEO_TYPES for t in opt.get("types", ()))
 
 
 class Form(Gtk.Box):
@@ -203,7 +207,8 @@ class Form(Gtk.Box):
             box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             btn = Gtk.Button()
             btn.get_style_context().add_class("choose")
-            btn.add(ui_icons.IconLabel("Choose a picture…", "choose", markup=_bold("Choose a picture…", "semibold")))
+            choose = "Choose a picture or video…" if takes_video(opt) else "Choose a picture…"
+            btn.add(ui_icons.IconLabel(choose, "choose", markup=_bold(choose, "semibold")))
             shown = _label(self._file_text(key, opt), "field-file", wrap=False)
             shown.set_ellipsize(Pango.EllipsizeMode.MIDDLE)  # a long file name never widens the window
             shown.set_max_width_chars(48)
@@ -225,15 +230,18 @@ class Form(Gtk.Box):
         current = None
         for ext in opt["types"]:
             current = current or loop_profile.asset(f"{opt['name']}.{ext}")
-        return "Current picture kept" if current else "None yet (LOOP's own is used)"
+        kept = "Current one kept" if takes_video(opt) else "Current picture kept"
+        return kept if current else "None yet (LOOP's own is used)"
 
     def _choose(self, key, opt, shown):
-        dlg = Gtk.FileChooserDialog(title="Choose a picture", transient_for=self.window,
+        what = "picture or video" if takes_video(opt) else "picture"
+        dlg = Gtk.FileChooserDialog(title=f"Choose a {what}", transient_for=self.window,
                                     action=Gtk.FileChooserAction.OPEN)
-        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Use this picture", Gtk.ResponseType.OK)
+        dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Use this file" if takes_video(opt) else "Use this picture",
+                        Gtk.ResponseType.OK)
         dlg.set_keep_above(True)
         flt = Gtk.FileFilter()
-        flt.set_name(" or ".join(t.upper() for t in opt["types"]))
+        flt.set_name(", ".join(t.upper() for t in opt["types"]))
         for t in opt["types"]:
             flt.add_pattern(f"*.{t}")
             flt.add_pattern(f"*.{t.upper()}")
@@ -362,7 +370,7 @@ class SettingsBase(staff_admin.AdminWindow):
         outer.set_child_packing(self.fit_body, True, True, 0, Gtk.PackType.START)
         self.values = S.current()
         self.files = {}  # field key -> chosen picture
-        self.drive = None
+        self.drive, self.erase_confirmed, self.drive_options = None, False, None
         self.form = None
         self.preview = None
         self.original_base = self.values.get("base") or "default"
@@ -411,8 +419,7 @@ class SettingsBase(staff_admin.AdminWindow):
     def save(self, on_saved):
         if self.form is not None:
             self.form.read()
-        if hasattr(self, "drive_buttons") and self.drive_buttons is not None and getattr(self, "drive_options", None) \
-                is not None and self.drive_problem():
+        if self.drive_options is not None and self.drive_problem():
             self.unbusy(self.drive_problem())
             return
         errors = S.validate(self.values)
@@ -421,8 +428,11 @@ class SettingsBase(staff_admin.AdminWindow):
             self.unbusy("Some settings need attention: " + errors[first])
             self.goto_field(first, errors)
             return
+        folder = None
         try:
-            folder = tempfile.mkdtemp(prefix="loop-settings-", dir=runtime_dir())
+            cache = os.path.expanduser("~/.cache")  # on disk: an idle video can be too big for the runtime folder
+            os.makedirs(cache, exist_ok=True)
+            folder = tempfile.mkdtemp(prefix="loop-settings-", dir=cache)
             profile, site = S.build(self.values, S.existing_site())
             json.dump(profile, open(os.path.join(folder, "profile.json"), "w"), indent=2)
             json.dump(site, open(os.path.join(folder, "site.json"), "w"), indent=2)
@@ -433,9 +443,14 @@ class SettingsBase(staff_admin.AdminWindow):
                     ext = os.path.splitext(path)[1].lower().replace(".jpeg", ".jpg")
                     shutil.copyfile(path, os.path.join(folder, S.FIELD[key][6]["name"] + ext))
         except OSError as e:
+            if folder:
+                shutil.rmtree(folder, ignore_errors=True)
             self.unbusy(f"Could not prepare the settings: {e}")
             return
-        self.say("Saving. Type the administrator password when asked…")
+        video = any(p and os.path.splitext(p)[1].lower().lstrip(".") in loop_profile.VIDEO_TYPES
+                    for p in self.files.values())
+        self.say("Saving. Type the administrator password when asked…" +
+                 (" Preparing the idle video can take several minutes." if video else ""))
         args = ["settings", folder] + ([self.drive] if self.drive else [])
 
         def done(rc, out):
@@ -459,7 +474,7 @@ class SettingsBase(staff_admin.AdminWindow):
                               weight="semibold"), False, False, 0)
         mount = loop_profile.data_mount()
         group, self.drive_buttons = None, {}
-        options = []
+        options = []  # the choice is kept in self.drive as it is clicked: these widgets go when the page changes
         if os.path.ismount(mount):
             options.append((None, f"Keep the data drive already set up ({mount})"))
         options += [(dev, f"ERASE and use: {desc}") for dev, desc in usb_drives()]
@@ -476,17 +491,34 @@ class SettingsBase(staff_admin.AdminWindow):
             again.connect("clicked", lambda *_: self.refresh_drives())
             row.pack_start(again, False, False, 0)
             box.pack_start(row, False, False, 0)
+        if self.drive not in [dev for dev, _t in options]:
+            self.drive, self.erase_confirmed = (options[0][0] if options else None), False
         for dev, text in options:
             rb = Gtk.RadioButton.new_with_label_from_widget(group, text)
             group = group or rb
             rb.set_active(dev == self.drive)
+            rb.connect("toggled", lambda b, dev=dev: self.choose_drive(dev) if b.get_active() else None)
             self.drive_buttons[dev] = rb
             box.pack_start(rb, False, False, 0)
         self.erase_ok = Gtk.CheckButton.new_with_label("I understand everything on the chosen drive will be erased")
-        self.erase_ok.set_active(bool(self.drive))
+        self.erase_ok.set_active(self.erase_confirmed)
+        self.erase_ok.connect("toggled", lambda b: setattr(self, "erase_confirmed", b.get_active()))
         if any(dev for dev, _t in options):  # only when a drive could be erased
             box.pack_start(self.erase_ok, False, False, 0)
         return box
+
+    def choose_drive(self, dev):
+        if dev != self.drive:
+            self.drive = dev
+            self.erase_confirmed = False
+            self.erase_ok.set_active(False)
+
+    def forget_one_time_choices(self):
+        """After a save: the drive is erased and the pictures are reset once, never again on the next save."""
+        self.files.clear()
+        self.drive, self.erase_confirmed, self.drive_options = None, False, None
+        self.reset_pictures = False
+        self.original_base = self.values.get("base") or "default"
 
     def refresh_drives(self):
         raise NotImplementedError
@@ -494,8 +526,7 @@ class SettingsBase(staff_admin.AdminWindow):
     def drive_problem(self):
         if not getattr(self, "drive_options", None):
             return "Plug in a USB drive for the videos, then click Look again."
-        self.drive = next((d for d, b in getattr(self, "drive_buttons", {}).items() if b.get_active()), None)
-        if self.drive and not self.erase_ok.get_active():
+        if self.drive and not self.erase_confirmed:
             return "Tick the box to confirm the drive may be erased, or choose to keep the current drive."
         return None
 
@@ -573,9 +604,9 @@ class SettingsBase(staff_admin.AdminWindow):
         rot = self.values.get("display.rotate")
         src = loop_profile.idle_source(rot) or ""
         if rot in (90, 270) and not self.files.get("file.idle_portrait") and \
-                not src.endswith(("-portrait.png", "-portrait.jpg")):
-            return ("This TV is on its side but there is no idle picture made for it, so the landscape picture "
-                    "is shown turned, with bars. Add a 1080 x 1920 picture on the Pictures page.")
+                not os.path.basename(src).startswith("idle-screen-portrait."):
+            return ("This TV is on its side but there is no idle screen made for it, so the landscape one "
+                    "is shown turned, with bars. Add a 1080 x 1920 picture or video on the Media page.")
         return None
 
 
@@ -734,7 +765,8 @@ class SetupWizard(SettingsBase):
         panel.add(_label(self.summary(), "panel-text", wrap=False))
         rw = loop_state.ro_now()
         self.page("Review and save", "Check your settings, then save. Saving asks for the administrator password, "
-                  "then sets up the display (about a minute; making the idle video takes the longest).",
+                  "then sets up the display (about a minute; making the idle video takes the longest, and a long "
+                  "idle video of your own takes several minutes).",
                   WIZARD_STEPS, 6, extra=panel, warn=self.warnings(),
                   danger=("Read-only Mode is on, so settings can't be saved. Turn it off first (Staff Display "
                           "Tools > Update Software)." if rw else None),
@@ -824,7 +856,8 @@ class SettingsWindow(SettingsBase):
         self.form.show_errors({k: v for k, v in errors.items() if S.FIELD[k][1] == self.page_id})
 
     def saved(self, out):
-        self.files = {}
+        self.form = None  # its values are saved; reading it again would bring back the chosen files
+        self.forget_one_time_choices()
         self.show_page(self.page_id, "Settings saved. Staff Display Tools shows them the next time it opens.")
 
     def p_readonly(self):

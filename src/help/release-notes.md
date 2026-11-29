@@ -2,6 +2,17 @@
 
 What's new in LOOP, newest first.
 
+## Version 1.2 — November 28, 2026
+
+- The idle screen can be your own video, as well as a picture.
+- The Pictures tab is now called Media.
+- Only a TV in its normal landscape position is supported for now (see Help).
+- Restart video and Performance history work again.
+- Videos kept on the display now follows your setting.
+- Show idle screen keeps the video paused while Staff Display Tools is open.
+- Going live reliably turns SSH off.
+- Saving settings twice can't erase the video drive again.
+
 ## Version 1.1 — November 25, 2026
 
 - Every button has an icon, and each icon means the same thing everywhere.

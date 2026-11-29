@@ -4,6 +4,39 @@ All notable changes to LOOP. Versions follow [semantic versioning](https://semve
 
 ## [Unreleased]
 
+## [1.2.0] · 2026-11-28
+
+The idle screen can be a video, and a round of fixes.
+
+### Added
+
+- The idle screen can be your own video (MP4, MOV, M4V or MKV, up to 500 MB) as well as a picture, in LOOP Setup,
+  Settings and `loop-setup --idle-image` / `--idle-portrait`. It keeps its length and sound, and is turned and
+  sized for the display; a 1920 x 1080 H.264 video on a landscape display is used as it is.
+- `loop-idle-video` accepts videos.
+
+### Changed
+
+- The **Pictures** tab in LOOP Setup and Settings is now **Media**.
+- Documented that rotated displays are not supported for now: Raspberry Pi Connect pointer positions don't match a
+  rotated screen. The orientation settings are unchanged.
+
+### Fixed
+
+- Going live from Read-only Mode now turns SSH off on the SD card. Before, SSH could come back at the restart.
+  **Check displays that went live with 1.1.0 or earlier:** `loop-maintenance status` shows whether SSH is on.
+- **Performance history** shows data again; it stopped on a missing import and reported no data.
+- **Restart video** brings the video back while Staff Display Tools is open, which stays in front.
+- **Show idle screen** and **Resume** no longer start playback behind Staff Display Tools while it is open.
+- **Videos kept on the display** is applied; the player always kept three.
+- A burn-in test that needs a restart is no longer stopped before the restart happens.
+- Opening Staff Display Tools during a burn-in test no longer pauses the video and fails the test.
+- Saving settings keeps a custom profile's branding notice and extra theme colors.
+- Saving twice in Settings can no longer erase the data drive, or reset the pictures, a second time.
+- Switching to another starting profile remakes the idle video.
+- Staff Display Tools opened by the player stays open when the player restarts.
+- `loop-maintenance` usage lists every command, and the older install scripts copy every module.
+
 ## [1.1.0] · 2026-11-25
 
 A shared visual language for every window: icons with fixed meanings, clickable setup steps, and consistent

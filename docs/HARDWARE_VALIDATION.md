@@ -32,8 +32,8 @@ Each Pi also needs a USB drive for the videos (setup erases it), a TV and Raspbe
 - [ ] After setup, the desktop picture, taskbar icon and desktop icon follow the profile.
 - [ ] **Get a new video** opens the library in a private window with no keyring prompt. A download plays after the
       current loop.
-- [ ] On the real TV, the video is full screen, sharp and smooth. A sideways TV shows pre-rotated videos upright,
-      and the idle screen is turned correctly.
+- [ ] On the real TV, in its normal landscape position, the video is full screen, sharp and smooth. (Rotated displays
+      are not supported.)
 - [ ] Opening Staff Display Tools pauses the video, and **Start fullscreen playback** resumes it full screen.
 - [ ] Help, Release Notes (click the version), About and Settings open and read well on the TV.
 - [ ] **Display status** shows a real temperature. After an hour of video, Performance history shows steady
@@ -43,6 +43,11 @@ Each Pi also needs a USB drive for the videos (setup erases it), a TV and Raspbe
 - [ ] With the network unplugged, the video keeps playing.
 - [ ] The burn-in test passes in Read-only Mode (**Setup & Burn-in**).
 - [ ] After **Finish setup (go live)**, Read-only Mode is on and Performance history keeps 24 hours.
+- [ ] After going live from Read-only Mode with **Turn off SSH**, SSH is still off after a restart
+      (`loop-maintenance status`).
+- [ ] An idle screen video added in **Settings** plays smoothly with **Show idle screen**.
+- [ ] **Restart video** brings the video back while Staff Display Tools stays open and in front.
+- [ ] With Staff Display Tools open, **Show idle screen** and **Resume** leave the video paused.
 - [ ] Staff Display Tools works over **Raspberry Pi Connect** screen sharing.
 - [ ] After a restart, the taskbar and desktop keep the profile's colors.
 - [ ] Removing LOOP (`sudo apt remove loop-display`) restores the desktop. Test this on a spare card.

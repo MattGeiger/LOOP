@@ -5,7 +5,7 @@ From {{content.library_name}} to the screen, without cutting off the current ad.
 ## Prepare the Video
 
 - Use an approved **MP4** at **1920 × 1080** from **{{content.library_name}}**.
-- **A TV mounted on its side or upside down:** export the video already turned the way this display is set (**Settings > This display**). For 90° clockwise, the top of the portrait design sits at the **right edge** of the landscape frame; for 270°, at the left edge. The idle screen is turned for you.
+- Make it **landscape**. A TV on its side or upside down is not supported for now (see **Getting Started**).
 
 ## Steps
 
@@ -21,4 +21,4 @@ From {{content.library_name}} to the screen, without cutting off the current ad.
 
 ## Old Videos
 
-The display keeps the three newest videos and removes older ones by itself. To remove one sooner, click **Open videos folder** and delete it.
+The display keeps the newest videos (up to {{content.keep_videos}}) and removes older ones by itself. To remove one sooner, click **Open videos folder** and delete it.

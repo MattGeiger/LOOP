@@ -49,6 +49,7 @@ STATUS = os.path.join(STATE, "status.json")
 IDLE_FLAG = os.path.join(STATE, "idle-override")
 VIDEOS = os.path.join(DATA, "videos")
 AUTO_CLOSE_S = 10 * 60
+RESTART_FLAG = "loop-restart-requested"  # in the runtime folder; read by display_player
 APP_TITLE = "Staff Display Tools"
 SOURCE_URL = "https://github.com/MattGeiger/LOOP"  # LOOP's own repository (About > Source Code on GitHub)
 
@@ -480,7 +481,14 @@ class StaffTools(Gtk.Window):
             return False
         return True
 
-    def wait_until(self, card, check, timeout, done_msg, late_msg, settle=0.0):
+    def bring_to_front(self):
+        """Show this window again: the restarted player's window opens over it, and the Pi's desktop puts a newly
+        shown window in front (it ignores a plain request to raise one)."""
+        self.hide()
+        self.show()
+        return False
+
+    def wait_until(self, card, check, timeout, done_msg, late_msg, settle=0.0, then=None):
         started = time.monotonic()
 
         def poll():
@@ -489,11 +497,10 @@ class StaffTools(Gtk.Window):
             except Exception:
                 ok = False
             elapsed = time.monotonic() - started
-            if ok and elapsed >= settle:
-                self.clear_busy(card, done_msg)
-                return False
-            if elapsed > timeout:
-                self.clear_busy(card, late_msg)
+            if (ok and elapsed >= settle) or elapsed > timeout:
+                self.clear_busy(card, done_msg if ok else late_msg)
+                if then:
+                    then()
                 return False
             return True
 
@@ -719,10 +726,15 @@ class StaffTools(Gtk.Window):
         self.cancel_confirm()
         before = read_status().get("playing_since")
         self.set_busy(card, "Restarting…", "Restarting the player. The screen goes dark for a few seconds…")
+        try:  # tells the new player not to wait for this window to close
+            open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), RESTART_FLAG), "w").close()
+        except OSError:
+            pass
         launch(["systemctl", "--user", "restart", loop_profile.player_service()])
         self.wait_until(card, lambda: read_status().get("playing_since") not in (None, before), timeout=60,
-                        done_msg="The video player restarted.",
-                        late_msg="The player is slow to come back. Check Display status in a minute.")
+                        done_msg="The video player restarted. The video plays when you close this window.",
+                        late_msg="The player is slow to come back. Check Display status in a minute.",
+                        then=lambda: GLib.timeout_add(1500, self.bring_to_front))
 
     def cancel_confirm(self):
         c = getattr(self, "confirm_card", None)
@@ -741,10 +753,23 @@ class StaffTools(Gtk.Window):
         if not self.guard(card):
             return
         self.set_busy(card, "Loading history…", "Loading the last 24 hours (up to 20 seconds)…")
-        work = lambda: run(["python3", os.path.join(loop_profile.CODE_DIR, "burnin_summary.py"), "--hours", "24"])
+        work = performance_report
         self.in_background(work, lambda out: (self.clear_busy(card),
                                               ReportWindow(self, "Performance history (last 24 hours)",
                                                            out or "No data recorded yet.")))
+
+
+def performance_report():
+    """The last 24 hours as text. A failure is said as one, never shown as "no data"."""
+    try:
+        r = subprocess.run(["python3", os.path.join(loop_profile.CODE_DIR, "burnin_summary.py"), "--hours", "24"],
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"Performance history could not be read: {e}"
+    if r.returncode:
+        last = (r.stderr.strip().splitlines() or [f"error {r.returncode}"])[-1]
+        return f"Performance history could not be read: {last}"
+    return r.stdout.strip()
 
 
 def status_text():
@@ -780,7 +805,7 @@ def status_text():
     return "\n".join(lines)
 
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 
 def about_info():

@@ -27,6 +27,7 @@ Settings: profile.json and site.json (loop_profile); an optional ~/loop/config.j
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -55,8 +56,13 @@ DEFAULTS = {
     "log_dir": os.path.join(_DATA, "logs"),
     "backup_video": loop_profile.backup_video() if loop_profile else os.path.join(HOME, "loop", "backup.mp4"),
     "idle_image": loop_profile.idle_media() if loop_profile else os.path.join(HOME, "loop", "idle.png"),
-    "keep": 3,
+    "keep": 3,  # replaced by the profile's content.keep_videos
 }
+if loop_profile:
+    try:
+        DEFAULTS["keep"] = max(1, int(loop_profile.get("content.keep_videos", 3)))
+    except (TypeError, ValueError):
+        pass
 VIDEO_EXT = (".mp4", ".m4v", ".mov", ".mkv")
 VLCRC = os.path.join(HOME, ".config", "vlc", "vlcrc")
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
@@ -281,9 +287,18 @@ def staff_busy():
     return staff_tools_open() or subprocess.run(["pgrep", "-x", "chromium"], capture_output=True).returncode == 0
 
 
+def restart_requested():
+    """True once after Restart video was clicked in Staff Display Tools."""
+    try:
+        os.remove(os.path.join(RUNTIME, "loop-restart-requested"))
+        return True
+    except OSError:
+        return False
+
+
 def burnin_running():
     try:
-        return bool(loop_state) and loop_state.burnin().get("state") == "running"
+        return bool(loop_state) and loop_state.burnin()["test"].get("state") == "running"
     except Exception:
         return False
 
@@ -299,7 +314,8 @@ def open_update_view(env):
     """Bring up Staff Display Tools on its Update Software view (it ignores a second copy)."""
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "staff_tools.py")
     try:
-        subprocess.Popen(["/usr/bin/python3", tool, "--update"], env=env,
+        own_scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect"] if shutil.which("systemd-run") else []
+        subprocess.Popen([*own_scope, "/usr/bin/python3", tool, "--update"], env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         log("software update in progress: opened Staff Display Tools")
     except OSError as e:
@@ -333,9 +349,14 @@ def wizard_open():
 
 def main():
     wait_for_desktop()
-    if wizard_open() or staff_tools_open():
+    restarted = restart_requested()  # from Staff Display Tools, which stays open: start now, in a window
+
+    def wait_for_windows():
+        return wizard_open() or (staff_tools_open() and not restarted)
+
+    if wait_for_windows():
         log("waiting: LOOP Setup or Staff Display Tools is open (the video starts when it closes)")
-        while wizard_open() or staff_tools_open():
+        while wait_for_windows():
             time.sleep(2)
     drive_ok = wait_for_drive()
     log(f"starting; USB drive {'mounted' if drive_ok else 'NOT mounted'}")
@@ -355,7 +376,7 @@ def main():
 
     env = dict(os.environ, WAYLAND_DISPLAY="wayland-0", DISPLAY=":0", XDG_RUNTIME_DIR=RUNTIME)
     proc = subprocess.Popen([
-        "/usr/bin/vlc", "--fullscreen", "--loop", "--no-video-title-show",
+        "/usr/bin/vlc", *([] if staff_tools_open() else ["--fullscreen"]), "--loop", "--no-video-title-show",
         "--qt-continue=0", "--no-qt-privacy-ask", "--image-duration=-1",
         "--image-fps=1",  # the still idle image is redrawn once a second, not 10x (cuts CPU/heat)
         "--extraintf=http", "--http-host=127.0.0.1", "--http-port=8080",
@@ -435,6 +456,8 @@ def main():
                 current_gone = current is None or not os.path.exists(current)
                 if current_gone or current == CFG["idle_image"] or desired == CFG["idle_image"]:
                     play_now(desired)
+                    if paused_for_staff:  # a new item starts by itself: Staff Display Tools is still open
+                        vlc("status.json", command="pl_forcepause")
                     log(f"switched now to {os.path.basename(desired)} ({dsource})")
                     since = datetime.now().isoformat(timespec="seconds")
                 elif desired not in paths:
