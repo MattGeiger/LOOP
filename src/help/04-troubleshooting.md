@@ -13,13 +13,13 @@ What to do about the most common display problems before you contact {{identity.
 ## Yellow Warnings
 
 - **“The USB video drive is not connected”:** the display plays its backup video. Do not unplug anything; contact {{identity.contact}}.
-- **“Read-only Mode is OFF”:** the display is not protected if the power goes out. Contact {{identity.contact}}.
+- **“LOOP is in Read/write Mode”** (bottom left): the Raspberry Pi is not protected if the power goes out. Click the warning, then **Set Read-only Mode** (it needs the administrator password), or contact {{identity.contact}}.
 - **“Software update in progress”:** the display is being updated. The video comes back when the update is finished.
 
 ![A yellow warning under NOW SHOWING](images/warning.png)
 
 ## Good to Know
 
-- The displays stay powered all the time. Turn the **TVs** off at closing and on at opening, but **never unplug a display**.
-- **Read-only Mode** protects each display from power cuts. Changes outside the videos are undone at every restart. Videos and history are kept.
+- The Raspberry Pi devices stay powered all the time. Turn the **TVs** off at closing and on at opening, but **never unplug a Raspberry Pi**.
+- **Read-only Mode** protects each Raspberry Pi from power cuts. Changes outside the videos are undone at every restart. Videos and history are kept.
 - Questions or problems: contact **{{identity.contact}}**.

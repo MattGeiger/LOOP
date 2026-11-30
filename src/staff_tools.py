@@ -6,8 +6,8 @@
 Open it with the mouse: double-click the video, then click the Staff Tools icon on the taskbar
 (also on the desktop and in the app menu). Every staff button does one safe thing. Update
 Software and the Setup Mode window (staff_admin.py) are admin windows: anyone can open them, but every
-system change asks for the administrator password. Closes itself after 10 minutes without use,
-so it never stays on the public screen (not while an admin window is open).
+system change asks for the administrator password. Closes itself after 5 minutes without use, Help and
+Settings included, so it never stays on the public screen (only a running step keeps it open).
 
 Options: --update opens Update Software (used by the player while an update holds the video),
 --setup opens the Setup & Burn-in window, --settings opens Settings.
@@ -37,7 +37,8 @@ from gi.repository import GLib, Gtk, Gdk, Pango  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import staff_admin  # noqa: E402
 import staff_help  # noqa: E402
-import ui_icons  # noqa: E402
+import ui_icons
+import ui_modal  # noqa: E402
 import ui_screen  # noqa: E402
 import loop_profile  # noqa: E402
 import loop_state  # noqa: E402
@@ -48,9 +49,10 @@ STATE = os.path.join(DATA, "state")
 STATUS = os.path.join(STATE, "status.json")
 IDLE_FLAG = os.path.join(STATE, "idle-override")
 VIDEOS = os.path.join(DATA, "videos")
-AUTO_CLOSE_S = 10 * 60
 RESTART_FLAG = "loop-restart-requested"  # in the runtime folder; read by display_player
 APP_TITLE = "Staff Display Tools"
+RW_FLAG_TEXT = ("WARNING: LOOP is in Read/write Mode, switch to Read-only Mode to prevent file system "
+                "corruption.")
 SOURCE_URL = "https://github.com/MattGeiger/LOOP"  # LOOP's own repository (About > Source Code on GitHub)
 
 # LOTTO/FEED dark tokens (Tailwind v4 OKLCH values, as sRGB hex for GTK)
@@ -65,6 +67,7 @@ window.staff, window.report {
   color: @text@;
 }
 label.heading { font-size: 22pt; font-weight: 700; color: @text@; }
+label.subtitle { font-size: 12pt; color: @text_muted@; }
 label.eyebrow { font-size: 11pt; font-weight: 600; letter-spacing: 3px; color: @text_muted@; }
 label.now { font-size: 15pt; font-weight: 600; color: @text@; }
 label.next { font-size: 12pt; color: @link@; }
@@ -120,6 +123,13 @@ button.pill.ghost {
   box-shadow: 1px 3px 10px 0 alpha(@link@, 0.25);
 }
 button.pill.ghost label { color: @text@; }
+button.rw-flag {
+  background-color: alpha(@danger@, 0.14); background-image: none; box-shadow: none; text-shadow: none;
+  border: 2px solid @danger@; border-radius: 12px; padding: 7px 14px; min-height: 24px;
+}
+button.rw-flag label { font-size: 12pt; color: @text@; }
+button.rw-flag image.lucide { color: @danger@; }
+button.rw-flag:hover { background-color: alpha(@danger@, 0.28); }
 button.pill:disabled { opacity: 0.45; }
 
 box.panel {
@@ -133,13 +143,6 @@ label.panel-text { font-family: "DejaVu Sans Mono", monospace; font-size: 11pt; 
 label.step-title { font-size: 17pt; color: @text@; }
 label.step-body { font-size: 11.5pt; color: @text_soft@; }
 
-box.about-card {
-  background-image: linear-gradient(to top, @card_bottom@, @surface@);
-  border: 1px solid alpha(@border@, 0.85);
-  border-radius: 20px;
-  box-shadow: 1px 3px 10px 0 alpha(@link@, 0.25);
-  padding: 8px 40px 32px 40px;
-}
 label.about-name { font-size: 24pt; color: @text@; letter-spacing: -0.5px; }
 label.about-tag { font-size: 11pt; color: @text_muted@; }
 label.about-text { font-size: 11pt; color: @text_muted@; }
@@ -169,7 +172,7 @@ label.version-link { font-size: 11pt; color: @text_muted@; }
 button.version-link:hover label.version-link { color: @link@; text-decoration-line: underline; }
 window.staff scrolledwindow:not(.report-scroll), window.staff viewport, window.report scrolledwindow:not(.report-scroll) { background-color: transparent; border: none; }
 window.staff viewport { background-color: transparent; }
-""" + ui_icons.ICON_CSS
+""" + ui_modal.MODAL_CSS + ui_icons.ICON_CSS
 
 
 def read_status():
@@ -195,8 +198,8 @@ def launch(cmd):
     subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
-def vlc_fullscreen():
-    """Put the video back in fullscreen (VLC's local-only interface; password from vlcrc)."""
+def vlc_caller():
+    """A function that talks to VLC's local-only interface (password from vlcrc), or None."""
     import base64
     import urllib.request
     pw = ""
@@ -206,16 +209,43 @@ def vlc_fullscreen():
                 if line.startswith("http-password="):
                     pw = line.split("=", 1)[1].strip()
     except OSError:
-        return
+        return None
 
     def call(query=""):
         req = urllib.request.Request("http://127.0.0.1:8080/requests/status.json" + query)
         req.add_header("Authorization", "Basic " + base64.b64encode(f":{pw}".encode()).decode())
         with urllib.request.urlopen(req, timeout=3) as r:
             return json.load(r)
+    return call
 
+
+def vlc_set_aside():
+    """Pause the video and take it out of fullscreen before this window appears. Left to the player's next check
+    (up to 5 seconds later), a video drawn through XWayland can land on top of a page opened in the meantime.
+    During a burn-in test it keeps playing."""
+    call = vlc_caller()
     try:
-        if call().get("fullscreen") in (False, 0, "false"):
+        if call is None or loop_state.burnin()["test"].get("state") == "running":
+            return
+        status = call()
+        if status.get("state") == "playing":
+            call("?command=pl_forcepause")
+        if status.get("fullscreen") not in (False, 0, "false"):
+            call("?command=fullscreen")
+    except Exception:
+        pass  # no player running: nothing to set aside
+
+
+def vlc_fullscreen():
+    """Put the video back in fullscreen, playing (this window paused it as it opened)."""
+    call = vlc_caller()
+    if call is None:
+        return
+    try:
+        status = call()
+        if status.get("state") == "paused":
+            call("?command=pl_forceresume")
+        if status.get("fullscreen") in (False, 0, "false"):
             call("?command=fullscreen")
     except Exception:
         pass
@@ -301,12 +331,8 @@ class StaffTools(Gtk.Window):
     def __init__(self):
         super().__init__(title=APP_TITLE)
         self.get_style_context().add_class("staff")
-        self.set_default_size(ui_screen.px(1200), -1)  # designed for 1280x720 (ui_screen); height follows the content
-        self.set_resizable(False)
-        self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_keep_above(True)
+        ui_screen.fill(self)  # designed for 1280x720 (ui_screen)
         self.connect("destroy", Gtk.main_quit)
-        self.last_touch = time.monotonic()
         self.msg_clear_at = None
         self.confirm_until = 0
         self.connect("button-press-event", self.touch)
@@ -320,14 +346,20 @@ class StaffTools(Gtk.Window):
         self.add(outer)
 
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        title = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)  # upper left, as on every full page
+        title.set_valign(Gtk.Align.CENTER)
+        title.pack_start(label(APP_TITLE, "heading", weight="bold"), False, False, 0)
+        title.pack_start(label("See what's playing and look after this display.", "subtitle"), False, False, 0)
+        head.pack_start(title, False, False, 0)
+        brand = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        brand.set_valign(Gtk.Align.CENTER)
         logo = loop_profile.asset("logo-white.png")
         if logo:
-            head.pack_start(ui_screen.image(logo, 60), False, False, 0)
-        title = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        title.set_valign(Gtk.Align.CENTER)
-        title.pack_start(label(APP_TITLE, "heading", xalign=1.0, weight="bold"), False, False, 0)
-        title.pack_start(version_link(self, lambda: self.open_release_notes()), False, False, 0)
-        head.pack_end(title, False, False, 0)
+            mark = ui_screen.image(logo, 44)
+            mark.set_halign(Gtk.Align.END)
+            brand.pack_start(mark, False, False, 0)
+        brand.pack_start(version_link(self, lambda: self.open_release_notes()), False, False, 0)
+        head.pack_end(brand, False, False, 0)
         outer.pack_start(head, False, False, 0)
         rule = Gtk.Box()
         rule.get_style_context().add_class("rule")
@@ -395,10 +427,21 @@ class StaffTools(Gtk.Window):
         foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         foot.set_margin_top(10)
         hints = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        hints.pack_start(label("To open: double-click the video, then click the Staff Tools icon (top left).",
-                               "hint"), False, False, 0)
-        links = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)  # second line: hint, Help, About
-        links.pack_start(label("Closes by itself after 10 minutes.", "hint"), False, False, 0)
+        # Read/write Mode: a standing warning that leads straight to Update Software's "Set Read-only Mode".
+        self.rw_flag = Gtk.Button()
+        self.rw_flag.get_style_context().add_class("rw-flag")
+        self.rw_flag.set_halign(Gtk.Align.START)
+        self.rw_flag.set_no_show_all(True)
+        flag_text = ui_icons.IconLabel("Switch to Read-only Mode", markup=bold(RW_FLAG_TEXT), wrap=True)
+        flag_text.label.set_max_width_chars(58)  # two lines, beside the main buttons
+        flag_text.label.set_xalign(0.0)
+        flag_text.show_all()
+        self.rw_flag.add(flag_text)
+        self.rw_flag.connect("clicked", lambda *_: self.open_admin("update", set_ro=True))
+        hints.pack_start(self.rw_flag, False, False, 4)
+        hints.pack_start(label("Video playback will resume automatically if idle for 5 minutes.", "hint"),
+                         False, False, 0)
+        links = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)  # Help, About, Settings
         for text, fn in (("Help", self.open_help), ("About", self.open_about),
                          ("Settings", lambda: self.open_admin("settings"))):
             link = Gtk.Button()
@@ -486,6 +529,7 @@ class StaffTools(Gtk.Window):
         shown window in front (it ignores a plain request to raise one)."""
         self.hide()
         self.show()
+        self.fullscreen()
         return False
 
     def wait_until(self, card, check, timeout, done_msg, late_msg, settle=0.0, then=None):
@@ -514,7 +558,7 @@ class StaffTools(Gtk.Window):
 
     # --- housekeeping
     def touch(self, *_):
-        self.last_touch = time.monotonic()
+        ui_screen.touch()
         return False
 
     def tick(self):
@@ -523,23 +567,23 @@ class StaffTools(Gtk.Window):
             self.msg_clear_at = None
         if self.confirm_until and time.monotonic() > self.confirm_until:
             self.cancel_confirm()
-        if self.admin or self.help_win is not None:
-            self.last_touch = time.monotonic()  # never auto-close while an admin or Help window is open
-        if time.monotonic() - self.last_touch > AUTO_CLOSE_S:
-            self.done()
-            return False
         return True
 
-    def open_admin(self, kind):
+    def open_admin(self, kind, set_ro=False):
+        """Open (or bring back) an admin window; set_ro opens Update Software on "Set Read-only Mode"."""
         self.touch()
         if kind in self.admin:
             self.admin[kind].present()
+            if set_ro:
+                self.admin[kind].show_set_ro()
             return
         self.say("Opening…")
         self.pump()
         win = staff_admin.open_window(self, kind)
         self.admin[kind] = win
         win.connect("destroy", lambda *_: (self.admin.pop(kind, None), self.refresh()))
+        if set_ro:
+            win.show_set_ro()
         self.say("")
 
     def open_help(self):
@@ -616,6 +660,7 @@ class StaffTools(Gtk.Window):
                             "lost at restart. Turn Read-only Mode off and on again with Update Software.")
         warnings += self.maint_warnings()
         self.warn.set_text("\n".join(warnings))
+        self.rw_flag.set_visible(not loop_state.ro_now() and loop_state.maint().get("stage") != "ro_on_pending")
         self.refresh_banner()
         for w in (self.next, self.warn):
             w.set_visible(bool(w.get_text()))
@@ -631,11 +676,10 @@ class StaffTools(Gtk.Window):
         if not stage:
             return []
         if d.get("resume_without_ro"):
-            return ["Read-only Mode is OFF and the video is running unprotected. "
-                    "Click Update Software and Set Read-only Mode."]
+            return []  # the Read/write Mode flag at the bottom says it
         if stage in ("ro_off_pending", "installed", "ro_on_pending"):
             return ["A software update is waiting for a restart. Click Update Software to continue."]
-        return ["Software update in progress: the video is paused. Click Update Software to continue."]
+        return ["Software update in progress. Click Update Software to continue."]
 
     def refresh_banner(self):
         try:
@@ -672,9 +716,8 @@ class StaffTools(Gtk.Window):
         if not url:
             self.say("No video library is set up for this display yet. Add its link in Settings.")
             return
-        if is_running("chromium"):
-            self.say("The browser is already open. Look for its window (it may be behind this one).")
-            return
+        # A browser that is already open may be minimized, and full screen leaves no taskbar to bring it back
+        # from, so open the library again: that puts a browser window in front.
         self.set_busy(card, "Opening the library…", "Starting the browser. This can take 10 to 20 seconds…")
         launch(["chromium", url])
         self.wait_until(card, lambda: is_running("chromium"), timeout=45, settle=4,
@@ -697,7 +740,8 @@ class StaffTools(Gtk.Window):
         target = not os.path.exists(IDLE_FLAG)
         try:
             if target:
-                open(IDLE_FLAG, "w").close()
+                with open(IDLE_FLAG, "w") as f:
+                    f.write(loop_state.boot_id())  # a restart goes back to the video (display_player.py)
             else:
                 os.remove(IDLE_FLAG)
         except OSError as e:
@@ -732,7 +776,7 @@ class StaffTools(Gtk.Window):
             pass
         launch(["systemctl", "--user", "restart", loop_profile.player_service()])
         self.wait_until(card, lambda: read_status().get("playing_since") not in (None, before), timeout=60,
-                        done_msg="The video player restarted. The video plays when you close this window.",
+                        done_msg='The video player restarted. Click "Start fullscreen playback" to resume.',
                         late_msg="The player is slow to come back. Check Display status in a minute.",
                         then=lambda: GLib.timeout_add(1500, self.bring_to_front))
 
@@ -805,7 +849,7 @@ def status_text():
     return "\n".join(lines)
 
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 
 
 def about_info():
@@ -823,32 +867,23 @@ def about_info():
     return {
         "name": "LOOP",
         "tagline": "Local Outreach on Pi",
-        "description": "Outreach videos that play on a loop by themselves, with simple controls for staff, guided "
-                       "software updates, burn-in testing and Performance history.",
+        "description": "An open-source digital signage tool with simple controls and customized branding, designed "
+                       "for nonprofits.",
         "facts": facts,
         "notice": notice,
     }
 
 
-class AboutWindow(Gtk.Window):
+class AboutWindow(ui_modal.Modal):
     """Product and credits card, after the About dialogs in LOTTO and FEED: Temple Consulting
     logo, name, tagline and description, a Made by / Made for / Made with list, and a notice."""
 
     def __init__(self, parent):
-        super().__init__(title="About LOOP")
+        super().__init__()
         about = about_info()
-        self.get_style_context().add_class("staff")
-        self.set_transient_for(parent)
-        self.set_resizable(False)
-        self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
-        self.set_keep_above(True)
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        card.get_style_context().add_class("about-card")
-        for side, px in (("top", 22), ("bottom", 22), ("start", 22), ("end", 22)):
+        for side, px in (("start", 22), ("end", 22), ("bottom", 10)):
             getattr(card, f"set_margin_{side}")(px)
-        self.add(card)
-
-        # The window's own title bar closes it; the card has no second close button.
 
         logo = loop_profile.asset("temple-logo-white.png")
         if logo:
@@ -890,9 +925,7 @@ class AboutWindow(Gtk.Window):
         src_btn.set_tooltip_text(SOURCE_URL)
         src_btn.connect("clicked", lambda *_: self.open_source(parent))
         card.pack_start(src_btn, False, False, 0)
-        self.show_all()
-        ui_screen.fit(self)
-
+        self.open(parent, card)
 
     def open_source(self, parent):
         """LOOP's source code in the browser; this card closes so the browser isn't hidden behind it."""
@@ -902,18 +935,11 @@ class AboutWindow(Gtk.Window):
         self.destroy()
 
 
-class ReportWindow(Gtk.Window):
+class ReportWindow(ui_modal.Modal):
     def __init__(self, parent, title, body):
-        super().__init__(title=title)
-        self.get_style_context().add_class("report")
-        self.set_transient_for(parent)
-        ui_screen.clamp_size(self, 1100, 600)
-        self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
-        self.set_keep_above(True)
+        super().__init__()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        for side in ("top", "bottom", "start", "end"):
-            getattr(box, f"set_margin_{side}")(24)
-        self.add(box)
+        box.set_size_request(1060, 520)
         box.pack_start(label(title.upper(), "eyebrow", weight="semibold"), False, False, 0)
         sw = Gtk.ScrolledWindow()
         sw.get_style_context().add_class("report-scroll")
@@ -922,25 +948,14 @@ class ReportWindow(Gtk.Window):
         tv.get_buffer().set_text(body)
         sw.add(tv)
         box.pack_start(sw, True, True, 0)
-        close = Gtk.Button()
-        close.get_style_context().add_class("pill")
-        close.add(ui_icons.IconLabel("Close", markup=bold("Close")))
-        close.set_halign(Gtk.Align.END)
-        close.connect("clicked", lambda *_: self.destroy())
-        box.pack_end(close, False, False, 0)
-        self.show_all()
-        ui_screen.scale_tree(self)
+        self.open(parent, box)
 
 
 def main():
     # Only one Staff Tools window at a time (repeat clicks on the taskbar icon do nothing).
     lock = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "loop-staff-tools.pid")
-    try:
-        with open(lock) as f:
-            os.kill(int(f.read().strip()), 0)
+    if loop_state.lock_alive(lock, "staff_tools"):
         return  # already open
-    except (OSError, ValueError):
-        pass
     with open(lock, "w") as f:
         f.write(str(os.getpid()))
     set_app_identity("loop-staff-tools")
@@ -950,9 +965,11 @@ def main():
         CSS + staff_admin.ADMIN_CSS + staff_help.HELP_CSS + settings_ui.SETTINGS_CSS)))
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
                                              Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    vlc_set_aside()
     win = StaffTools()
     win.show_all()
     win.refresh()
+    ui_screen.close_when_idle(win.done, busy=lambda: any(w.busy for w in win.admin.values()))
     ui_screen.fit(win)  # scale for this screen; only the middle scrolls on a screen smaller than 720p
     if "--update" in sys.argv:
         GLib.idle_add(lambda: (win.open_admin("update"), False)[1])

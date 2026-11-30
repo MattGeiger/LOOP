@@ -24,7 +24,7 @@ wording. See [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) for the icon table, the ru
 - Renamed controls in sentence case. Help, the Help pictures and the README pictures are updated to match.
 - `test_contrast.py` checks icons for WCAG's 3:1 contrast.
 
-## 1.2.0
+## 1.2.0 (not released; shipped in 1.3.0)
 
 - The idle screen can be a video as well as a picture.
 - Fixes: SSH at go-live, Performance history, Restart video, videos kept, burn-in tests that need a restart,
@@ -32,39 +32,39 @@ wording. See [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) for the icon table, the ru
 - The **Pictures** tab is now **Media**.
 - Rotated displays documented as not supported for now.
 
-## Exploring: full-screen Staff Display Tools and Setup
+## 1.3.0: full-screen Staff Display Tools and Setup (release planned 2026-11-30)
 
-Not scheduled; nothing is implemented. The goal is an experience on rails: one thing on screen, one task at each
-step, no windows to juggle, and a clear switch from watching the video to working with the display.
+Includes 1.2.0. Evaluated on the VM; to be tested on one Pi before the others. The goal is an experience on rails: one thing on screen, one task at each
+step, no windows to juggle, and a clear switch from watching the video to working with the display. Standard
+landscape only.
 
-**Shape to explore**
+**Built**
 
-- One full-screen window for Staff Display Tools. Help, About, Display status, Performance history, Settings,
-  Setup & burn-in and Update Software become pages in it, each with one way back.
-- LOOP Setup in the same frame, so first-time setup and daily use look alike.
-- A permanent **Home** button in the upper left corner of every page (Lucide `house` with the word Home), so there is
-  always a way back to the main menu.
-- When leaving a page would discard changes, a pop-up asks to **discard** them or **cancel** and stay on the page.
-- One clear control that returns to the video. The 10-minute auto-close stays.
-- Standard landscape only.
+- Staff Display Tools and LOOP Setup in true full screen.
+- About, Release Notes, Display status and Performance history as cards over a blurred, darkened page.
+- One placement for the way out on every screen ([design language](DESIGN_LANGUAGE.md), Navigation).
+- A Read/write Mode warning, and updates that always lead to **Set Read-only Mode**.
+- Help search with highlighted words and a scroll fade; side arrows in LOOP Setup and Settings.
+- Titles and purpose lines at the upper left of every page.
+- Self-healing: windows close after 5 idle minutes, an unfinished update never holds the video for good, the
+  player remembers how VLC can draw, and a restart always returns to the chosen video.
 
-**Questions to answer with a prototype first**
+**Ideas to judge after trying the first pass** (not decisions)
 
-- Do windows LOOP doesn't draw still appear in front on the Pi desktop: the administrator password dialog, the
-  file chooser, the video library browser, the videos folder?
-- True full screen, or a borderless window that fills the screen?
-- How does staff or IT reach the desktop when they need it?
-- How does it read over Raspberry Pi Connect screen sharing?
-- Where does the logo go, now that Home takes the upper left corner?
-- Should the discard pop-up be drawn inside the page, so it can't open behind the window?
-- What happens to unsaved changes when the 10-minute auto-close runs out?
+- A Home button, if getting back to the main menu turns out to need more than Close.
+- One window with pages, if full-screen windows over one another feel like piling up.
+- A way to show the Pi desktop and come back. Minimizing a full-screen window and restoring it works; without a
+  taskbar, a minimized browser or videos folder may otherwise be out of reach.
 
-**Done means**
+**Tested on the VM** (1920×1080)
 
-- Every page fits without scrolling or clipping at 1280×720, 1366×768, 1920×1080, 1920×1200 and 3840×2160,
-  checked by the Docker screenshot run.
-- Margins allow for a TV that crops its edges (overscan).
-- Screens narrower than 1280 px are handled (see below), since there is no window to move.
+- The administrator password dialog, file chooser, color picker, browser and videos folder appear centered and in
+  front of a full-screen window.
+
+**Still to do**
+
+- Check every screen at 1280×720, 1366×768, 1920×1200 and 3840×2160, with margins for a TV that crops its edges.
+- A real Pi, including Raspberry Pi Connect.
 
 ## After 1.0
 

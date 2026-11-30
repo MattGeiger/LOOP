@@ -35,7 +35,7 @@ icon_dir = os.path.join(SRC, "icons")
 bundled = {f[:-4] for f in os.listdir(icon_dir) if f.endswith(".svg")}
 check(not (used - bundled), "every icon in the table is bundled" + (f": missing {sorted(used - bundled)}" if used - bundled else ""))
 check(not (bundled - used), "every bundled icon is used" + (f": unused {sorted(bundled - used)}" if bundled - used else ""))
-unpinned = [n for n in bundled if not re.search(r"@license lucide-static v\d+\.\d+\.\d+ - ISC",
+unpinned = [n for n in bundled if not re.search(r"@license lucide-(?:static|react) v\d+\.\d+\.\d+ - ISC",
                                                  open(os.path.join(icon_dir, n + ".svg")).read(200))]
 check(not unpinned, "every icon is pinned to a Lucide release" + (f": {unpinned}" if unpinned else ""))
 check(os.path.isfile(os.path.join(icon_dir, "LICENSE")) and "ISC License" in open(os.path.join(icon_dir, "LICENSE")).read(),

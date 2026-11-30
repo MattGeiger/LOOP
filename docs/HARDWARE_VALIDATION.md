@@ -42,7 +42,7 @@ Each Pi also needs a USB drive for the videos (setup erases it), a TV and Raspbe
 - [ ] After a power cut and restart, the video comes back by itself from the USB drive.
 - [ ] With the network unplugged, the video keeps playing.
 - [ ] The burn-in test passes in Read-only Mode (**Setup & Burn-in**).
-- [ ] After **Finish setup (go live)**, Read-only Mode is on and Performance history keeps 24 hours.
+- [ ] After **Go live now**, Read-only Mode is on and Performance history keeps 24 hours.
 - [ ] After going live from Read-only Mode with **Turn off SSH**, SSH is still off after a restart
       (`loop-maintenance status`).
 - [ ] An idle screen video added in **Settings** plays smoothly with **Show idle screen**.

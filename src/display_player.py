@@ -18,7 +18,15 @@ happen at once. VLC is never restarted to switch, so the screen doesn't flash.
 
 Software updates: while Staff Display Tools has the Pi in Read/write Mode for updates
 (loop_state.video_held()), the branded idle screen shows instead of video and Staff Display
-Tools is opened on its Update Software view, so the screen never runs ads unprotected.
+Tools is opened once on its Update Software view, so updates are not disturbed. Once the updates are
+installed and the Pi has restarted, the video plays again and that view opens once to ask for
+Read-only Mode.
+
+Self-healing: nothing holds the video for good. If an update is left unfinished (a power cut, or nobody there),
+the view closes by itself and the video plays again after HOLD_MAX_S; the warning stays in Staff Display Tools.
+If VLC twice stops with an error soon after starting (seen when a graphics update breaks its Wayland output),
+the other way of drawing (XWayland) is tried; the one that works is remembered across restarts until VLC or the
+graphics packages change.
 
 Clean-up: only the newest KEEP videos in the drop folder are kept.
 Status for staff tools: <state_dir>/status.json. Events: <log_dir>/player.log.
@@ -67,6 +75,14 @@ VIDEO_EXT = (".mp4", ".m4v", ".mov", ".mkv")
 VLCRC = os.path.join(HOME, ".config", "vlc", "vlcrc")
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 POLL = 5          # seconds between checks
+VLC_CRASHES = os.path.join(RUNTIME, "loop-vlc-crashes")  # in RAM: starts at zero after each restart
+OPENED = []  # Staff Display Tools processes started by this player (collected by reap())
+SET_RO_PROMPTED = os.path.join(RUNTIME, "loop-set-ro-prompted")
+EARLY_S = 60      # VLC stopping with an error this soon after starting counts as a crash
+SWITCH_AFTER = 2  # crashes before trying the other way of drawing (Wayland or XWayland)
+PAUSE_MAX_S = 10  # a pause with Staff Display Tools closed lasts at most this long
+HOLD_MAX_S = 5 * 60  # longest an unfinished update keeps the video off with nobody there
+DRAWING_PACKAGES = ("vlc-plugin-base", "libgl1-mesa-dri", "labwc")
 MIN_AGE = 10      # a file must be unmodified this long before it is considered finished
 
 
@@ -273,13 +289,9 @@ def wait_for_drive(timeout=30):
 
 def staff_tools_open():
     """True while Staff Display Tools (or its Help, About or admin windows) is open. It closes itself after
-    10 minutes without use, so a pause for it can never leave the screen stopped for long."""
-    try:
-        with open(os.path.join(RUNTIME, "loop-staff-tools.pid")) as f:
-            os.kill(int(f.read().strip()), 0)
-            return True
-    except (OSError, ValueError):
-        return False
+    5 minutes without use, so a pause for it can never leave the screen stopped for long."""
+    reap()
+    return lock_alive(os.path.join(RUNTIME, "loop-staff-tools.pid"), "staff_tools")
 
 
 def staff_busy():
@@ -310,16 +322,136 @@ def video_held():
         return False
 
 
+def set_ro_pending():
+    """True after an update restart, until Read-only Mode is set (the video plays meanwhile)."""
+    try:
+        d = loop_state.maint() if loop_state else {}
+        return d.get("stage") == "post_update" and not d.get("resume_without_ro")
+    except Exception:
+        return False
+
+
+def vlc_crashes():
+    try:
+        with open(VLC_CRASHES) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return 0
+
+
+def note_vlc_exit(code, ran_s):
+    """Count a VLC that stopped with an error soon after starting (not one that was killed on purpose)."""
+    if code in (0, -9, -15) or ran_s > EARLY_S:
+        return
+    count = vlc_crashes() + 1  # read before opening for writing, which empties the file
+    try:
+        with open(VLC_CRASHES, "w") as f:
+            f.write(str(count))
+    except OSError:
+        pass
+
+
+def drawing_versions():
+    """The versions that decide how VLC can draw; a remembered choice is dropped when one of them changes."""
+    try:
+        return subprocess.run(["dpkg-query", "-W", "-f=${Package} ${Version};", *DRAWING_PACKAGES],
+                              capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def drawing_file():
+    return os.path.join(CFG["state_dir"], "video-output.json")  # on the data drive: kept in Read-only Mode
+
+
+def remembered_x11():
+    try:
+        with open(drawing_file()) as f:
+            d = json.load(f)
+        return bool(d["xwayland"]) and d["versions"] == drawing_versions()
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def remember_drawing(x11):
+    """Once VLC has stayed up, keep the way that worked, so the next start doesn't crash its way to it again."""
+    if x11 == remembered_x11():
+        return
+    try:
+        os.makedirs(CFG["state_dir"], exist_ok=True)
+        tmp = drawing_file() + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"xwayland": x11, "versions": drawing_versions()}, f)
+        os.replace(tmp, drawing_file())
+    except OSError:
+        pass
+
+
+def use_x11():
+    """The remembered way, or the other one after every SWITCH_AFTER crashes since the Pi started."""
+    return remembered_x11() != (vlc_crashes() // SWITCH_AFTER % 2 == 1)
+
+
+def vlc_env(x11):
+    """(the desktop's environment, VLC's own): VLC draws on Wayland, or through XWayland."""
+    env = dict(os.environ, WAYLAND_DISPLAY="wayland-0", DISPLAY=":0", XDG_RUNTIME_DIR=RUNTIME)
+    vlc_only = dict(env)
+    if x11:
+        vlc_only.pop("WAYLAND_DISPLAY", None)
+        vlc_only["QT_QPA_PLATFORM"] = "xcb"
+        why = "it worked last time" if vlc_crashes() < SWITCH_AFTER else "VLC stopped soon after starting on Wayland"
+        log(f"drawing the video through XWayland ({why})")
+    return env, vlc_only
+
+
+def clear_old_idle_switch(flag):
+    """Show idle screen lasts until Resume video or a restart: after a restart the chosen video plays again, and the
+    idle screen is only the fallback. The switch records the boot it was set in."""
+    try:
+        with open(flag) as f:
+            set_in = f.read().strip()
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            now = f.read().strip()
+    except OSError:
+        return
+    if set_in != now:
+        try:
+            os.remove(flag)
+            log("restarted: Show idle screen is off again, so the video plays")
+        except OSError:
+            pass
+
+
+def hold_over(held_s, tools_open):
+    """An unfinished update holds the video only so long (counted from when the hold began) once nobody is working
+    on it."""
+    return held_s > HOLD_MAX_S and not tools_open
+
+
 def open_update_view(env):
     """Bring up Staff Display Tools on its Update Software view (it ignores a second copy)."""
     tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "staff_tools.py")
     try:
         own_scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect"] if shutil.which("systemd-run") else []
-        subprocess.Popen([*own_scope, "/usr/bin/python3", tool, "--update"], env=env,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        OPENED.append(subprocess.Popen([*own_scope, "/usr/bin/python3", tool, "--update"], env=env,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       start_new_session=True))
         log("software update in progress: opened Staff Display Tools")
     except OSError as e:
         log(f"could not open Staff Display Tools: {e}")
+
+
+def pause_once_playing(timeout=20):
+    """Pause a newly started VLC as soon as it answers. (VLC's --start-paused would pause every loop.)"""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            if vlc("status.json").get("state") == "playing":
+                vlc("status.json", command="pl_forcepause")
+                return
+        except Exception:
+            pass  # VLC still starting
+        time.sleep(0.2)
 
 
 def write_status(status):
@@ -339,12 +471,25 @@ CLOSED_WAIT_S = 60  # after someone closes VLC on purpose, give them a minute on
 
 
 def wizard_open():
-    try:
-        with open(WIZARD_LOCK) as f:
+    return lock_alive(WIZARD_LOCK, "settings_ui")
+
+
+def lock_alive(path, script):
+    if loop_state:
+        return loop_state.lock_alive(path, script)
+    try:  # without loop_state: the plain check
+        with open(path) as f:
             os.kill(int(f.read().strip()), 0)
         return True
     except (OSError, ValueError):
         return False
+
+
+def reap():
+    """Collect Staff Display Tools windows this player opened once they close, so they don't linger as zombies."""
+    for child in list(OPENED):
+        if child.poll() is not None:
+            OPENED.remove(child)
 
 
 def main():
@@ -374,34 +519,57 @@ def main():
         media, source = CFG["idle_image"], "idle (software update)"
     log(f"playing {os.path.basename(media)} ({source})")
 
-    env = dict(os.environ, WAYLAND_DISPLAY="wayland-0", DISPLAY=":0", XDG_RUNTIME_DIR=RUNTIME)
+    x11 = use_x11()
+    env, player_env = vlc_env(x11)
     proc = subprocess.Popen([
         "/usr/bin/vlc", *([] if staff_tools_open() else ["--fullscreen"]), "--loop", "--no-video-title-show",
         "--qt-continue=0", "--no-qt-privacy-ask", "--image-duration=-1",
         "--image-fps=1",  # the still idle image is redrawn once a second, not 10x (cuts CPU/heat)
         "--extraintf=http", "--http-host=127.0.0.1", "--http-port=8080",
         media,
-    ], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ], env=player_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     since = datetime.now().isoformat(timespec="seconds")
     started_at = time.monotonic()
+    if staff_tools_open() and not burnin_running():
+        pause_once_playing()  # restarted from Staff Display Tools: don't play behind it until the first check
     idle_flag = os.path.join(CFG["state_dir"], "idle-override")
+    clear_old_idle_switch(idle_flag)
     not_fullscreen_since = None
-    last_update_open = None
+    update_shown = remembered = released = False
+    held_since = paused_since = None
     paused_for_staff = False
 
     while proc.poll() is None:
         time.sleep(POLL)
         newest = folder.newest()
         staff_idle = os.path.exists(idle_flag)
+        ran = time.monotonic() - started_at
+        if not remembered and ran > EARLY_S:
+            remember_drawing(x11)
+            remembered = True
         held = video_held()
+        held_since = (held_since or time.monotonic()) if held else None
+        if held and hold_over(time.monotonic() - held_since, staff_tools_open()):
+            if not released:
+                log("update left unfinished: playing the video again (Staff Display Tools shows the warning)")
+                released = True
+            held = False
         if held:
             desired, dsource = CFG["idle_image"], "idle (software update)"
-            # Keep the update steps on screen: reopen Staff Display Tools if it was closed,
-            # at most every 10 minutes (the first time ~20 s after the desktop is up).
-            if not staff_busy() and (last_update_open is None or time.monotonic() - last_update_open > 600):
-                if last_update_open is not None or time.monotonic() - started_at > 20:
-                    open_update_view(env)
-                    last_update_open = time.monotonic()
+            # Put the update steps on screen once, ~20 s after the desktop is up.
+            if not update_shown and not staff_busy() and ran > 20:
+                open_update_view(env)
+                update_shown = True
+        # After an update restart the video plays again; ask once for Read-only Mode.
+        if (set_ro_pending() and not os.path.exists(SET_RO_PROMPTED) and not staff_busy()
+                and time.monotonic() - started_at > 20):
+            open_update_view(env)
+            try:
+                open(SET_RO_PROMPTED, "w").close()
+            except OSError:
+                pass
+        if held:
+            pass  # the idle screen, chosen above
         elif staff_idle:
             desired, dsource = CFG["idle_image"], "idle (staff switch)"
         else:
@@ -431,6 +599,16 @@ def main():
                     vlc("status.json", command="fullscreen")
                 paused_for_staff = False
                 log("resumed")
+            # Heal any other pause (Staff Display Tools closed before this check saw it, or a pause in VLC's own
+            # window): with nobody working on the display, a paused video plays again after PAUSE_MAX_S.
+            if not paused_for_staff and not staff_tools_open() and vlc("status.json").get("state") == "paused":
+                paused_since = paused_since or time.monotonic()
+                if time.monotonic() - paused_since > PAUSE_MAX_S:
+                    vlc("status.json", command="pl_forceresume")
+                    log("the video was paused with nobody working on the display: playing again")
+                    paused_since = None
+            else:
+                paused_since = None
         except Exception:
             pass
 
@@ -492,6 +670,7 @@ def main():
         })
 
     log(f"VLC exited with code {proc.returncode}")
+    note_vlc_exit(proc.returncode, time.monotonic() - started_at)
     if proc.returncode == 0:  # closed on purpose (its window or Quit), not a crash
         log(f"VLC was closed; the video comes back in {CLOSED_WAIT_S} seconds")
         time.sleep(CLOSED_WAIT_S)

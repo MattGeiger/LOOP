@@ -4,9 +4,63 @@ All notable changes to LOOP. Versions follow [semantic versioning](https://semve
 
 ## [Unreleased]
 
-## [1.2.0] · 2026-11-28
+## [1.3.0] · 2026-11-30
 
-The idle screen can be a video, and a round of fixes.
+Full-screen Staff Display Tools and LOOP Setup, and a display that heals itself after restarts and power cuts.
+The first release since 1.1.0: it includes everything listed under 1.2.0.
+
+### Added
+
+- A **Read/write Mode** warning in Staff Display Tools that opens Update Software on **Set Read-only Mode**.
+- A search bar in Help that highlights the searched words in results and guides, and a fade at the bottom of a
+  guide while there is more to scroll.
+- Large `circle-arrow-left` / `circle-arrow-right` buttons at the sides of LOOP Setup and Settings, with
+  **Back to Home** on the first page; a **Current settings** choice on the Start page.
+- If VLC twice stops soon after starting, the player tries XWayland, and remembers the way that works until VLC
+  or the graphics packages change.
+- An unfinished update holds the video for at most 5 minutes once nobody is working on it.
+- A video left paused with Staff Display Tools closed plays again after 10 seconds.
+
+### Changed
+
+- Staff Display Tools and LOOP Setup are full screen.
+- Staff Display Tools closes itself after 5 minutes without use (was 10), even with Help, Settings or an admin
+  window open; only a running step keeps it open. LOOP Setup does the same once a display is set up.
+- **Show idle screen** lasts until **Resume video** or a restart: after a restart the chosen video plays again.
+- Renamed **Finish setup (go live)…** to **Go live now**.
+- Renamed **Skip updates & set Read-only Mode** to **Skip & reset Read-only Mode**.
+- More room between the screen edges, the side arrows and the page in LOOP Setup and Settings.
+- The links on Update Software pages are stacked with a shared left edge.
+- Every full page has its title and a line about its purpose at the upper left.
+- **Save settings** is on every Settings page and stays muted until something changes.
+- After an update restart the video plays again; Update Software opens once to ask for **Set Read-only Mode**.
+- About, Release Notes, Display status and Performance history open as cards over the blurred page, closed with a
+  `circle-x` at the top right.
+- **Close** is in the bottom right button row of every full page. LOOP Setup and Settings have
+  **Quit without saving**. Help has **Return to Staff Display Tools**.
+- An update in Read/write Mode no longer ends with **Done**: it offers **Set Read-only Mode**, and staying in
+  Read/write Mode takes a deliberate double click. **Cancel** became **Cancel and set Read-only Mode**.
+- **Get a new video** opens the library again when a browser is already running.
+- Shorter About description; Help says "Raspberry Pi" where it means the device.
+- The package depends on `python3-pil` (the blur).
+
+### Fixed
+
+- Update Software buttons no longer stretch to the height of the links beside them.
+- After Staff Display Tools was opened by the player (during an update) and then closed, the video stayed
+  paused until the player restarted: the closed window still looked open. Lock checks now ignore finished
+  and reused process numbers.
+- Typing in Help's search bar after reading a guide no longer stops after the first letter.
+- Updating a display that was already in Read/write Mode could end without Read-only Mode being set.
+- A restarted player is paused as soon as it starts while Staff Display Tools is open.
+- The video no longer stays held when Read-only Mode fails to turn on after an update.
+- Staff Display Tools pauses the video before it appears, so the video window can't land on top of a page.
+- Test VM: a restart no longer outruns the rebuild of its boot menu, so Read-only Mode takes effect.
+
+## [1.2.0] · not released
+
+The idle screen can be a video, and a round of fixes. Built and tested on the VM (2026-11-28) but never released
+to displays; 1.3.0 ships these changes.
 
 ### Added
 

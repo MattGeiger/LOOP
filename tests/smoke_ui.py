@@ -45,7 +45,7 @@ class GtkNS(types.SimpleNamespace):
 Gtk = GtkNS(Window=W, Box=W, Label=W, Button=W, Grid=W, Scale=W, SpinButton=W, CheckButton=W,
             RadioButton=W, ProgressBar=W, TextView=W, ScrolledWindow=W, Image=W, CssProvider=W, StyleContext=W,
             events_pending=lambda: False, main_iteration_do=lambda *a: None, main=lambda: None, main_quit=lambda *a: None)
-for e in ("PackType","PolicyType","Justification","Orientation","PositionType","WindowPosition","ReliefStyle","WrapMode","Align"):
+for e in ("PackType","PolicyType","Justification","Orientation","PositionType","WindowPosition","ReliefStyle","WrapMode","Align","SizeGroupMode"):
     setattr(Gtk, e, mock.MagicMock())
 GLib = types.SimpleNamespace(Error=Exception, markup_escape_text=lambda t: t, timeout_add_seconds=lambda *a: 1,
                              timeout_add=lambda *a: 1, idle_add=lambda f, *a: f(*a))
@@ -88,8 +88,44 @@ REPLY["check"]=(0, "system\t3\tlibc6 openssl overlayroot(new)\nvlc\t1\tvlc\nconn
 u.do_check(); print("found", u.found)
 u.checks["vlc"]._active=True; u.do_install_selected(); print("stage", loop_state.maint()["stage"], calls[-1])
 BOOT[0]="b3"; u.show_current(); print("post:", loop_state.maint()["stage"])
+assert not loop_state.video_held(), "the video plays again after the update restart"
+# player: ask once for Read-only Mode; recover from VLC crashes; never hold the video for good
+import display_player as dp
+assert dp.set_ro_pending()
+dp.VLC_CRASHES = tmp + "/crashes"; dp.log = lambda m: None; dp.CFG["state_dir"] = tmp + "/state"
+VERSIONS = ["vlc 1"]; dp.drawing_versions = lambda: VERSIONS[0]
+dp.note_vlc_exit(0, 5); dp.note_vlc_exit(-15, 5); dp.note_vlc_exit(255, 3600); assert dp.vlc_crashes() == 0
+assert not dp.use_x11() and dp.vlc_env(False)[1]["WAYLAND_DISPLAY"]
+dp.note_vlc_exit(255, 5); dp.note_vlc_exit(255, 5)
+assert dp.use_x11()
+desk, player = dp.vlc_env(True)
+assert "WAYLAND_DISPLAY" not in player and player["QT_QPA_PLATFORM"] == "xcb" and desk["WAYLAND_DISPLAY"]
+dp.remember_drawing(True); os.remove(dp.VLC_CRASHES)  # the Pi restarts
+assert dp.use_x11(), "the next start goes straight to the way that worked"
+dp.note_vlc_exit(255, 5); dp.note_vlc_exit(255, 5); assert not dp.use_x11(), "and back, if that stops working"
+os.remove(dp.VLC_CRASHES); VERSIONS[0] = "vlc 2"; assert not dp.use_x11(), "an update gets a fresh try on Wayland"
+import subprocess as _sp
+_lock = tmp + "/tools.pid"
+_child = _sp.Popen(["sleep", "30"]); open(_lock, "w").write(str(_child.pid)); __import__("time").sleep(0.3)
+if os.path.isdir("/proc"):  # Linux only: a running process with the right name counts, a zombie or another does not
+    assert not loop_state.lock_alive(_lock, "staff_tools"), "another program with that number is not the window"
+    assert loop_state.lock_alive(_lock, "sleep")
+    _child.kill(); __import__("time").sleep(0.3)
+    assert not loop_state.lock_alive(_lock, "sleep"), "a closed window that was never collected is gone"
+_child.kill(); _child.wait()
+assert not loop_state.lock_alive(tmp + "/none.pid", "x")
+if os.path.isdir("/proc"):  # Linux: Show idle screen is cleared by a restart, kept by a player restart
+    _flag = tmp + "/idle-override"
+    open(_flag, "w").write("an earlier boot"); dp.clear_old_idle_switch(_flag); assert not os.path.exists(_flag)
+    open(_flag, "w").write(open("/proc/sys/kernel/random/boot_id").read().strip())
+    dp.clear_old_idle_switch(_flag); assert os.path.exists(_flag)
+assert not dp.hold_over(30, False) and not dp.hold_over(3600, True) and dp.hold_over(3600, False), "no endless hold"
+assert dp.PAUSE_MAX_S <= 30, "a stray pause heals quickly"
 u.do_ro_on(); print("stage", loop_state.maint()["stage"])
 BOOT[0]="b4"; FAKE["ro"]=True; print("after RO boot:", loop_state.maint(), "held", loop_state.video_held())
+# an update left on "Set Read-only Mode" is finished once the Pi boots read-only by any route
+loop_state.set_maint("post_update", origin="rw"); BOOT[0]="b4b"
+assert loop_state.maint() == {}
 # failures
 u.show_current(); REPLY["ro-off"]=(127,""); u.do_ro_off(); print("pw fail msg:", u.msg.get_text())
 REPLY["ro-off"]=(0,"")
@@ -106,7 +142,16 @@ REPLY["update"]=(100,"E: dpkg was interrupted"); u.install(["all"]); print("afte
 loop_state.end_maint(); REPLY.pop("update")
 # rw origin
 FAKE["ro"]=False; u2=staff_admin.UpdateWindow(main); u2.do_start_rw(); print("rw stage", loop_state.maint())
-REPLY["check"]=(0,"system\t0\t\nvlc\t0\t\nconnect\t0\t\nchromium\t0\t"); u2.do_check(); u2.do_finish_rw(); print("rw done", loop_state.maint())
+REPLY["check"]=(0,"system\t0\t\nvlc\t0\t\nconnect\t0\t\nchromium\t0\t"); u2.do_check()
+assert loop_state.maint()["stage"] == "ready", "an update in Read/write Mode never just ends"
+u2.do_ro_on(); assert loop_state.maint()["stage"] == "ro_on_pending" and calls[-1] == "ro-on"
+loop_state.end_maint()
+u2.do_start_rw(); btn=W(); btn._child=W(); u2.do_escape(btn); u2.do_escape(btn)
+assert loop_state.maint() == {}, "staying in Read/write Mode is a deliberate double click"
+main.refresh(); assert main.rw_flag._vis, "Read/write Mode is flagged"
+main.open_admin("update", set_ro=True); main.admin["update"].do_ro_on(); assert loop_state.maint()["stage"] == "ro_on_pending"
+main.refresh(); assert not main.rw_flag._vis
+loop_state.end_maint(); main.admin.clear(); print("rw ok")
 # --- setup window
 FAKE["ro"]=True
 sw = staff_admin.SetupWindow(main); print("setup verdict:", sw.verdict.get_text())
@@ -166,3 +211,28 @@ hw.show_index(); print("help ok", main.help_win is not None)
 for g in gs:
     for k,t,x in g["blocks"]:
         if k=="img": print("  img", g["slug"], x)
+# --- search
+assert sh.search(gs, "") == [] and sh.search(gs, "zzzz") == []
+hits = sh.search(gs, "Restart VIDEO")
+assert hits and all(0 <= i < len(gs) for i, _h, _l in hits), hits
+assert any(h == "Everyday Buttons" for _i, h, _l in hits), hits
+hw.query = W(); hw.query._text = "burn-in"; hw.on_query(); hw.open_result(*sh.search(gs, "burn-in")[0][:2])
+assert hw.words() == ["burn-in"], "opening a result keeps the search, so its words stay marked"
+marked = sh.highlight(sh.inline("Burn-in & **burn-in** test"), ["burn-in"])
+assert marked.count("<span background=") == 2 and "&amp;" in marked and 'weight="bold"' in marked, marked
+assert sh.highlight("weight", ["weight"]).count("<span") == 1 and sh.highlight('<span weight="bold">x</span>', ["weight"]).count("<span") == 1
+print("search ok:", len(hits), "results")
+
+# --- Settings: Save stays muted until something changes; the arrows turn pages
+st2 = settings_ui.SettingsWindow(main)
+st2.form = None
+assert not st2.dirty(), "nothing changed yet"
+st2.reset_pictures = True
+assert st2.dirty()
+st2.reset_pictures = False
+st2.values["identity.organization"] = "Another name"
+assert st2.dirty()
+st2.press_arrow("next"); assert st2.page_id == settings_ui.SETTINGS_PAGES[1][0]
+st2.press_arrow("back"); assert st2.page_id == "start"
+st2.press_arrow("back"); assert st2.confirm is st2.arrows["back"], "leaving with changes asks for a second click"
+print("settings: muted save and arrows ok")

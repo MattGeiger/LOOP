@@ -47,16 +47,18 @@ label.field-label { font-size: 12pt; color: @text@; }
 label.field-help { font-size: 11pt; color: @text_muted@; }
 label.field-error { font-size: 11pt; color: @danger@; }
 label.field-file { font-size: 11pt; color: @text_soft@; }
-button.tab { background: none; border: none; box-shadow: none; padding: 4px 10px; border-radius: 999px; }
-button.tab label { font-size: 12pt; color: @text_muted@; }
-button.tab.tab-active { background-color: alpha(@accent@, 0.18); }
-button.tab.tab-active label { color: @text@; }
-button.tab, button.choose { min-height: 24px; min-width: 24px; }  /* WCAG 2.2 target size */
+button.choose { min-height: 24px; min-width: 24px; }  /* WCAG 2.2 target size */
 button.choose {
   background-image: linear-gradient(to top, @card_bottom@, @surface@); border: 1px solid alpha(@border@, 0.85);
   border-radius: 999px; padding: 4px 14px; box-shadow: none; text-shadow: none;
 }
 button.choose label { font-size: 11pt; color: @text@; }
+button.side-arrow { background: none; border: none; box-shadow: none; padding: 4px; min-height: 24px; min-width: 24px; }
+button.side-arrow image.lucide, button.side-arrow label { color: @text@; }
+button.side-arrow label { font-size: 11pt; }
+button.side-arrow:hover image.lucide, button.side-arrow:hover label { color: @link@; }
+button.side-arrow:disabled { opacity: 0.35; }
+button.side-arrow.confirm image.lucide, button.side-arrow.confirm label { color: @accent@; }
 button.color {
   background-image: linear-gradient(to top, @card_bottom@, @surface@); border: 1px solid alpha(@border@, 0.85);
   border-radius: 10px; padding: 4px 8px; box-shadow: none; min-height: 24px; min-width: 24px;
@@ -65,12 +67,23 @@ button.color {
 
 SUMMARY_VALUE_CHARS = 56  # Review page: value column width in characters (fits the 1100 px window)
 FULL_HEIGHT = 640  # design pixels (ui_screen): the tallest page fits at 720p
+ARROW_PX = 72  # the side arrows, at the 1280x720 design size
+ARROW_COLUMN = 104  # width kept on each side for them, shown or not, so the page never shifts
+EDGE_PAD = 24  # screen edge to the arrow columns
+ARROW_GAP = 32  # arrow columns to the page
 WIZARD_LOCK = "loop-setup-wizard.pid"  # in the runtime folder while the wizard is open (the player waits)
-SETTINGS_PAGES = [("start", "Start", "Choose the look to start from. Switching replaces the organization details, "
-                                     "names and colors with that profile's; Save settings applies it.")] + S.PAGES
+SETTINGS_PAGES = [("start", "Start", "Keep this display's current settings, or start again from a standard set. A "
+                                     "standard set replaces the organization details, names and colors; Save settings "
+                                     "on the following pages applies it.")] + S.PAGES
 WIZARD_STEPS = ["Start", "Organization", "Video library", "This display", "Media", "Colors", "Review"]
 PAGE_OF_STEP = {1: "organization", 2: "library", 3: "display", 4: "pictures", 5: "colors"}
-PROFILE_NOTES = {"default": "LOOP's own look (Temple Consulting). Change the pictures and colors to your own."}
+CURRENT = "current"  # the Start choice that keeps what the display has now
+PROFILE_NOTES = {"default": "LOOP's own look (Temple Consulting). Change the pictures and colors to your own.",
+                 CURRENT: "Keep what this display has now."}
+
+
+def _same(value):
+    return "" if value is None else str(value).strip()
 
 
 def runtime_dir():
@@ -356,30 +369,121 @@ class Preview(Gtk.Box):
         self.provider.load_from_data(ui_screen.scale_css(css))
 
 
+class ArrowFace(Gtk.Box):
+    """A side arrow's picture, with words under it when it needs them ("Back to Home", or a confirmation)."""
+
+    def __init__(self, icon):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.pack_start(ui_icons.Icon(icon, ARROW_PX), False, False, 0)
+        self.words = Gtk.Label()
+        self.words.set_line_wrap(True)
+        self.words.set_max_width_chars(11)
+        self.words.set_justify(Gtk.Justification.CENTER)
+        self.words.set_no_show_all(True)
+        self.pack_start(self.words, False, False, 0)
+
+    def set_text(self, text):
+        self.words.set_text(text)
+        self.words.set_visible(bool(text))
+
+
 class SettingsBase(staff_admin.AdminWindow):
     """Shared by the wizard and Settings: the values being edited, the forms, checking and saving."""
 
-    def __init__(self, parent, title, eyebrow):
-        super().__init__(parent, title, eyebrow)
+    def __init__(self, parent, title, subtitle):
+        super().__init__(parent, title, subtitle)
         # Open at full size: under Wayland a window can't move itself, so one that grows after it is placed can
         # run off the bottom of the screen. The middle part fills the space and the buttons stay at the bottom.
-        _w, h = ui_screen.workarea()
-        self.fit_max = min(ui_screen.px(FULL_HEIGHT), h - ui_screen.TITLE_AND_MARGIN)  # all the screen allows
-        self.set_size_request(ui_screen.px(1100), self.fit_max)
+        self.fit_max = ui_screen.screen_size()[1]  # full screen
         outer = self.fit_body.get_parent()
         outer.set_child_packing(self.fit_body, True, True, 0, Gtk.PackType.START)
+        self.arrow_actions, self.arrows = {}, {}
+        self._side_arrows(outer)
         self.values = S.current()
         self.files = {}  # field key -> chosen picture
         self.drive, self.erase_confirmed, self.drive_options = None, False, None
         self.form = None
         self.preview = None
         self.original_base = self.values.get("base") or "default"
+        self.original_values = dict(self.values)  # what "Current settings" goes back to
+        self.start_choice = self.applied_choice = CURRENT
         self.reset_pictures = False
+
+    def _side_arrows(self, outer):
+        """Back and Next sit in the middle of the left and right edges, with the page between them."""
+        self.remove(outer)
+        for side in ("start", "end"):
+            getattr(outer, f"set_margin_{side}")(ARROW_GAP)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        row.set_margin_start(EDGE_PAD)
+        row.set_margin_end(EDGE_PAD)
+        for key, name in (("back", "Back"), ("next", "Next")):
+            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            column.set_size_request(ARROW_COLUMN, -1)
+            button = Gtk.Button()
+            button.get_style_context().add_class("side-arrow")
+            button.set_relief(Gtk.ReliefStyle.NONE)
+            button.set_halign(Gtk.Align.CENTER)
+            button.set_tooltip_text(name)
+            button.add(ArrowFace(ui_icons.ICONS[name]))
+            button.get_child().show_all()
+            button.set_no_show_all(True)
+            button.connect("clicked", lambda _b, key=key: self.press_arrow(key))
+            column.pack_start(button, True, False, 0)  # halfway down
+            self.arrows[key] = button
+            row.pack_start(column, False, False, 0)
+            if key == "back":
+                row.pack_start(outer, True, True, 0)
+        self.add(row)
+
+    def set_arrows(self, back=None, next_=None, label="", shown=True):
+        """back and next_: what each arrow does (None: muted). label: words under the left arrow."""
+        self.arrow_actions = {"back": back, "next": next_}
+        for key, button in self.arrows.items():
+            button.set_visible(shown)
+            button.set_sensitive(self.arrow_actions[key] is not None)
+            button.get_style_context().remove_class("confirm")
+        self.arrows["back"].get_child().set_text(label)
+        self.arrows["back"].set_tooltip_text(label or "Back")
+
+    def press_arrow(self, key):
+        if self.busy:
+            return self.say("Still working on that. One moment, please.")
+        action = self.arrow_actions.get(key)
+        if action:
+            action()
+
+    def back_home(self):
+        """The first page's left arrow leaves; with unsaved changes it asks for a second click."""
+        if not self.dirty():
+            return self.destroy()
+        self.twice(self.arrows["back"], "Click again to leave", "Your changes haven't been saved.", self.destroy)
+
+    # --- unsaved changes
+    def dirty(self):
+        """True once something differs from what is saved."""
+        values = dict(self.values)
+        if self.form is not None:
+            values.update({key: fn() for key, fn in self.form.read_fns.items()})
+        keys = [key for key, _pg, kind, *_ in S.FIELDS if kind != "image"]
+        if any(_same(values.get(key)) != _same(self.original_values.get(key)) for key in keys):
+            return True
+        if (values.get("base") or "default") != (self.original_values.get("base") or "default"):
+            return True
+        return bool(any(self.files.values()) or self.reset_pictures or self.erase_confirmed)
+
+    def settle_baseline(self):
+        """A field can read back in another shape than it was stored (an empty number, say): untouched fields
+        are compared as the form reads them."""
+        for key, fn in self.form.read_fns.items():
+            if _same(self.values.get(key)) == _same(self.original_values.get(key)):
+                self.values[key] = self.original_values[key] = fn()
 
     def form_for(self, page):
         if self.form is not None:
             self.form.read()
         self.form = Form(self, page, self.values, self.files)
+        self.settle_baseline()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.preview = None
         if page == "colors":  # the preview sits beside the fields, so the page fits a 720p screen
@@ -519,6 +623,8 @@ class SettingsBase(staff_admin.AdminWindow):
         self.drive, self.erase_confirmed, self.drive_options = None, False, None
         self.reset_pictures = False
         self.original_base = self.values.get("base") or "default"
+        self.original_values = dict(self.values)
+        self.start_choice = self.applied_choice = CURRENT
 
     def refresh_drives(self):
         raise NotImplementedError
@@ -531,52 +637,64 @@ class SettingsBase(staff_admin.AdminWindow):
         return None
 
     def start_box(self, live=False):
-        """Where to start from: a packaged profile (LOOP's default look or an organization's). Choosing a different
-        one replaces the organization details, names and colors with that profile's; pictures added earlier can be
-        removed so the profile's own are used. live: apply as soon as a choice is clicked (Settings)."""
+        """Where to start from: a packaged profile (LOOP's standard settings or an organization's) or what the display
+        has now. A profile replaces the organization details, names and colors; pictures added earlier can be removed
+        so the profile's own are used. live: apply as soon as a choice is clicked (Settings)."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.pack_start(_label("Start from", "field-label", weight="semibold"), False, False, 0)
         group, self.base_buttons = None, {}
-        current = self.values.get("base") or "default"
-        for name in S.packaged_profiles():
-            cfg = S.base_config(name)
-            org = cfg["identity"].get("organization") or "LOOP default"
-            rb = Gtk.RadioButton.new_with_label_from_widget(group, f"{org}  ({name})")
+        for name in [*S.packaged_profiles(), CURRENT]:
+            if name == CURRENT:
+                text = "Current settings"
+            elif name == "default":
+                text = "LOOP standard settings (Default)"
+            else:
+                text = f"{S.base_config(name)['identity'].get('organization') or name}  ({name})"
+            rb = Gtk.RadioButton.new_with_label_from_widget(group, text)
             rb.get_child().set_line_wrap(True)
             rb.get_child().set_max_width_chars(70)
             group = group or rb
-            rb.set_active(name == current)
             self.base_buttons[name] = rb
             box.pack_start(rb, False, False, 0)
             if PROFILE_NOTES.get(name):
                 note = _label(PROFILE_NOTES[name], "field-help")
                 note.set_margin_start(28)
                 box.pack_start(note, False, False, 0)
+        self.base_buttons.get(self.start_choice, self.base_buttons[CURRENT]).set_active(True)
         self.reset_check = Gtk.CheckButton.new_with_label(
             "Also use this profile's pictures (removes the logo, icon and idle pictures added earlier)")
         self.reset_check.set_margin_top(8)
         self.reset_check.set_no_show_all(True)
         box.pack_start(self.reset_check, False, False, 0)
 
-        def toggled(_rb):
-            chosen = next((n for n, b in self.base_buttons.items() if b.get_active()), "default")
-            show = bool(S.own_pictures()) and chosen != self.original_base
+        def show_reset():
+            show = self.start_choice != CURRENT and bool(S.own_pictures())
             self.reset_check.set_visible(show)
-            self.reset_check.set_active(show)
+            self.reset_check.set_active(show and (self.reset_pictures or self.start_choice != self.original_base))
+
+        def toggled(_rb):
+            self.start_choice = next((n for n, b in self.base_buttons.items() if b.get_active()), CURRENT)
+            show_reset()
             if live:
-                self.apply_base(chosen)
+                self.apply_base(self.start_choice)
+        show_reset()
         for rb in self.base_buttons.values():
             rb.connect("toggled", toggled)
+        if live:
+            self.reset_check.connect("toggled", lambda *_: self.apply_base(self.start_choice))
         return box
 
     def apply_base(self, chosen):
-        if chosen != self.values.get("base"):
-            ref = S.base_config(chosen)  # the new starting point's identity, names and colors
+        if chosen != self.applied_choice:
+            keep = chosen == CURRENT
+            ref = None if keep else S.base_config(chosen)  # the new starting point's identity, names and colors
             for key, _pg, kind, _l, _h, where, _o in S.FIELDS:
                 if where == "profile":
-                    self.values[key] = S._get(ref, key)
-            self.values["base"] = chosen
-        self.reset_pictures = bool(self.reset_check.get_visible() and self.reset_check.get_active())
+                    self.values[key] = self.original_values.get(key) if keep else S._get(ref, key)
+            self.values["base"] = (self.original_values.get("base") or "default") if keep else chosen
+            self.applied_choice = chosen
+        self.reset_pictures = bool(chosen != CURRENT and self.reset_check.get_visible()
+                                   and self.reset_check.get_active())
 
     def summary(self):
         """The settings as text for the Review page."""
@@ -612,15 +730,22 @@ class SettingsBase(staff_admin.AdminWindow):
 
 # ================================================================ setup wizard
 class SetupWizard(SettingsBase):
+    auto_close = False  # its way out is "Quit without saving"
+    help_return = "LOOP Setup"  # what Help's return button names
+
     def __init__(self):
-        super().__init__(None, "LOOP Setup", "SETUP WIZARD")
+        super().__init__(None, "LOOP Setup", "Set up this display, step by step.")
         self.connect("destroy", Gtk.main_quit)  # stays above the video, like Staff Display Tools
         import staff_tools
-        self.title_box.pack_start(staff_tools.version_link(self, self.open_release_notes), False, False, 0)
+        version = staff_tools.version_link(self, self.open_release_notes)
+        version.set_valign(Gtk.Align.START)
+        self.head.pack_end(version, False, False, 0)
         self.notes_win = None
         self.about_win = self.help_win = None
         self.step = 0
         self.reached = 0  # the furthest step reached through Next: every step up to it is complete
+        if not loop_profile._read("profile.json"):  # nothing chosen yet: start from LOOP's standard settings
+            self.start_choice = "default"
         self.show_step()
 
     def show_current(self):
@@ -662,9 +787,13 @@ class SetupWizard(SettingsBase):
         self.show_step()
 
     def page(self, *args, **kwargs):
-        """Every page: Help and About at the bottom left, as in Staff Display Tools, so people can read about
-        LOOP before setting it up."""
-        super().page(*args, **kwargs)
+        """Every page: "Quit without saving" leftmost of the buttons (until it is saved), and Help and About at the
+        bottom left, as in Staff Display Tools, so people can read about LOOP before setting it up."""
+        buttons = list(kwargs.get("buttons", ()))
+        if not any(b[0] == "Close" for b in buttons):
+            buttons.insert(0, ("Quit without saving", self.destroy, "ghost", ""))  # full screen has no title bar
+        super().page(*args, **dict(kwargs, buttons=buttons))
+        self.set_arrows(shown=False)
         links = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
         links.set_valign(Gtk.Align.CENTER)
         for text, fn in (("Help", self.open_help), ("About", self.open_about)):
@@ -712,8 +841,8 @@ class SetupWizard(SettingsBase):
         extra = self.form_for(page)
         if page == "display":
             extra.pack_start(self.drive_picker(), False, False, 0)
-        self.page(title, intro, WIZARD_STEPS, self.step, extra=extra,
-                  buttons=[("Back", self.back, "ghost", ""), ("Next", self.next, "primary", "")])
+        self.page(title, intro, WIZARD_STEPS, self.step, extra=extra)
+        self.set_arrows(self.back, self.next)
 
     def p_start(self):
         box = self.start_box()
@@ -721,10 +850,11 @@ class SetupWizard(SettingsBase):
                   "LOOP plays your videos on a loop, by themselves, and gives staff simple controls. These steps "
                   "collect your organization's details, the link to your video library, how this TV is mounted, "
                   "and your logos and colors. You can change any of them later in Staff Display Tools > Settings.",
-                  WIZARD_STEPS, 0, extra=box, buttons=[("Start", self.start, "primary", "")])
+                  WIZARD_STEPS, 0, extra=box)
+        self.set_arrows(self.back_home, self.start, label="Back to Home")
 
     def start(self):
-        self.apply_base(next((n for n, b in self.base_buttons.items() if b.get_active()), "default"))
+        self.apply_base(next((n for n, b in self.base_buttons.items() if b.get_active()), CURRENT))
         self.step = 1
         self.show_step()
 
@@ -761,7 +891,7 @@ class SetupWizard(SettingsBase):
         panel = Gtk.ScrolledWindow()  # the button row must stay in view at 720p
         panel.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)  # never wider than the window
         panel.get_style_context().add_class("report-scroll")
-        panel.set_size_request(-1, 290)
+        panel.set_size_request(-1, 340)  # design pixels; leaves room for the warnings at 720p
         panel.add(_label(self.summary(), "panel-text", wrap=False))
         rw = loop_state.ro_now()
         self.page("Review and save", "Check your settings, then save. Saving asks for the administrator password, "
@@ -770,8 +900,8 @@ class SetupWizard(SettingsBase):
                   WIZARD_STEPS, 6, extra=panel, warn=self.warnings(),
                   danger=("Read-only Mode is on, so settings can't be saved. Turn it off first (Staff Display "
                           "Tools > Update Software)." if rw else None),
-                  buttons=[("Back", self.back, "ghost", ""),
-                           ("Save and set up", lambda: self.save(self.p_done), "primary", "Setting up…")])
+                  buttons=[("Save and set up", lambda: self.save(self.p_done), "primary", "Setting up…")])
+        self.set_arrows(self.back)
 
     def p_done(self, out):
         self.page("This display is set up",
@@ -784,10 +914,13 @@ class SetupWizard(SettingsBase):
 
 # ================================================================ Settings (in Staff Display Tools)
 class SettingsWindow(SettingsBase):
+    auto_close = False
+
     def __init__(self, parent):
-        super().__init__(parent, "Settings", "SETTINGS")
+        super().__init__(parent, "Settings", "Change your organization's details, pictures and colors.")
         self.page_id = "start"
         self.show_current()
+        GLib.timeout_add(300, self.update_save)
 
     def show_current(self):
         if loop_state.ro_now():
@@ -795,16 +928,42 @@ class SettingsWindow(SettingsBase):
         self.show_page(self.page_id)
 
     def tabs(self):
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        """The pages, drawn like LOOP Setup's steps; every one can be clicked."""
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         for pid, title, _intro in SETTINGS_PAGES:
             b = Gtk.Button()
-            b.get_style_context().add_class("tab")
+            b.set_relief(Gtk.ReliefStyle.NONE)
+            b.get_style_context().add_class("step")
             if pid == self.page_id:
-                b.get_style_context().add_class("tab-active")
-            b.add(ui_icons.IconLabel(title, "tab", size="pill", markup=_bold(title, "semibold")))
+                b.get_style_context().add_class("step-active")
+            b.add(ui_icons.IconLabel(title, size="pill"))
             b.connect("clicked", lambda _b, pid=pid: self.switch(pid))
             row.pack_start(b, False, False, 0)
         return row
+
+    def turn(self, by):
+        """The side arrows: the page before or after this one."""
+        ids = [p[0] for p in SETTINGS_PAGES]
+        self.switch(ids[max(0, min(len(ids) - 1, ids.index(self.page_id) + by))])
+
+    def page(self, *args, **kwargs):
+        super().page(*args, **kwargs)
+        self.set_arrows(shown=False)
+
+    def update_save(self):
+        """Save settings stays muted until something has changed."""
+        if self.token < 0:  # closed
+            return False
+        if not self.busy:
+            changed = self.dirty()
+            for b in self.foot.get_children():
+                if getattr(b, "orig_text", "") == "Save settings":
+                    b.set_sensitive(changed)
+        return True
+
+    def unbusy(self, message):
+        super().unbusy(message)
+        self.update_save()
 
     def switch(self, pid):
         if self.busy:
@@ -836,10 +995,16 @@ class SettingsWindow(SettingsBase):
             if pid == "display":
                 box.pack_start(self.drive_picker(), False, False, 0)
         self.page(title, "", extra=box, warn=self.warnings() if pid in ("display", "pictures") else None,
-                  buttons=[("Close", self.destroy, "ghost", ""),
+                  buttons=[("Quit without saving", self.destroy, "ghost", ""),
                            ("Save settings", lambda: self.save(self.saved), "primary", "Saving…")], msg=msg)
         self.steps.pack_start(self.tabs(), False, False, 0)  # the page tabs stay in view, like the wizard's steps
         self.steps.show_all()
+        ids = [p[0] for p in SETTINGS_PAGES]
+        at = ids.index(pid)
+        self.set_arrows((lambda: self.turn(-1)) if at else self.back_home,
+                        (lambda: self.turn(1)) if at < len(ids) - 1 else None,
+                        label="" if at else "Back to Home")
+        self.update_save()
 
     def refresh_drives(self):
         self.show_page("display")
@@ -894,18 +1059,17 @@ def wizard_main():
     # While the wizard is open the player waits (display_player.py), so saving, which restarts the player,
     # never puts the fullscreen video over the wizard. Only one wizard at a time.
     lock = os.path.join(runtime_dir(), WIZARD_LOCK)
-    try:
-        os.kill(int(open(lock).read().strip()), 0)
+    if loop_state.lock_alive(lock, "settings_ui"):
         return 0  # already open
-    except (OSError, ValueError):
-        pass
     with open(lock, "w") as f:
         f.write(str(os.getpid()))
     try:
         import staff_tools
         staff_tools.set_app_identity("loop-setup-wizard")
         load_css()
-        SetupWizard()
+        wizard = SetupWizard()
+        if os.path.isfile("/etc/loop/site.json"):  # set up already: left alone, it closes so the video returns
+            ui_screen.close_when_idle(wizard.destroy, busy=lambda: wizard.busy)
         Gtk.main()
     finally:
         try:

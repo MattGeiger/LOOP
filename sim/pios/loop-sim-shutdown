@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Matt Geiger, Temple Consulting, LLC.
+# Finish the VM's boot menu before a restart. loop-sim-grub.path needs about 30 s after cmdline.txt changes, and
+# LOOP restarts sooner than that, which left the VM in its old mode. (A Pi reads cmdline.txt itself.)
+want=$(grep -c 'overlayroot=tmpfs' /boot/firmware/cmdline.txt)
+have=$(grep -c 'overlayroot=tmpfs' /boot/efi/grub/grub.cfg)
+[ "$want" = "$have" ] && exit 0
+/usr/local/sbin/loop-sim-initramfs
+/usr/local/sbin/loop-sim-grubcfg
+sync

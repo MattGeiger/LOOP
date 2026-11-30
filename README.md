@@ -17,7 +17,7 @@ the display from anywhere through Raspberry Pi Connect, using a simple, mouse-on
 
 LOOP is part of the same family as LOTTO and FEED, by Matt Geiger, Temple Consulting, LLC.
 
-> **Version 1.2.** Nothing organization-specific is written into the code; it comes from a profile and a site
+> **Version 1.3.** Nothing organization-specific is written into the code; it comes from a profile and a site
 > file (below). [CHANGELOG.md](CHANGELOG.md) lists what's in each release and [docs/ROADMAP.md](docs/ROADMAP.md)
 > what's next.
 
@@ -33,7 +33,7 @@ LOOP is part of the same family as LOTTO and FEED, by Matt Geiger, Temple Consul
 - **Performance history.** Every 5 seconds: temperatures, throttling, memory and VLC frame statistics, kept
   7+ days in Setup Mode and 24 hours in Production Mode.
 - **Setup Mode and burn-in.** A configurable test (12–96 h; temperature, memory, dropped-frame and uptime
-  limits) judged automatically, then **Finish setup (go live)**.
+  limits) judged automatically, then **Go live now**.
 - **Read-only operation.** The OS runs read-only so power cuts cannot corrupt it; videos, state and history live
   on the USB drive. **Update Software** handles the read/write window with the administrator password.
 

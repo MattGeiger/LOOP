@@ -2,7 +2,26 @@
 
 What's new in LOOP, newest first.
 
-## Version 1.2 — November 28, 2026
+## Version 1.3 — November 30, 2026
+
+This update also brings everything listed under 1.2.
+
+- Staff Display Tools and LOOP Setup fill the screen.
+- About, Release Notes, Display status and Performance history open over a blurred page.
+- Help has a search bar that marks the words it found, and shows when there is more to scroll.
+- A warning appears in Read/write Mode and leads straight to Set Read-only Mode.
+- Software updates always end by offering Set Read-only Mode, and the video plays again after the restart.
+- Every page names itself, and what it is for, at the upper left.
+- LOOP Setup and Settings turn pages with large arrows at the sides.
+- Save settings wakes up once you change something.
+- If VLC can't start after an update, LOOP plays the video another way.
+- An unfinished update never keeps the video off for good.
+- Staff Display Tools closes itself after 5 minutes without use, even with Help or Settings open.
+- After a restart, the video plays again even if Show idle screen was on.
+- Finish setup (go live) is now Go live now.
+- Close is in the same place on every screen.
+
+## Version 1.2 — not released (included in 1.3)
 
 - The idle screen can be your own video, as well as a picture.
 - The Pictures tab is now called Media.

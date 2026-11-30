@@ -13,10 +13,11 @@ the same, filling the same share of the screen.
   fit(window)     after a window is shown: scale its margins, spacing and images, and if it is still taller
                   than the screen (a screen smaller than 720p, or very long content), let only its middle
                   part scroll. The button row stays in view.
-  clamp_size()    set_default_size in design pixels, never larger than the usable screen area
+  fill(window)    make a window full screen (every LOOP window is; pop-ups are ui_modal cards inside one)
 """
 import os
 import re
+import time
 
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
@@ -153,8 +154,10 @@ def fit(window, body=None):
 
     def check():
         try:
-            _w, h = workarea()
-            room = max(320, h - TITLE_AND_MARGIN)
+            if getattr(window, "_loop_fill", False):
+                room = screen_size()[1]  # full screen: no title bar or taskbar to leave room for
+            else:
+                room = max(320, workarea()[1] - TITLE_AND_MARGIN)
             room = min(room, getattr(window, "fit_max", room))  # a window that must never grow past its size
             if body.get_parent() is None:
                 return False  # page replaced meanwhile
@@ -179,7 +182,56 @@ def fit(window, body=None):
     GLib.timeout_add(200, check)  # after GTK has laid the window out
 
 
-def clamp_size(window, width, height):
-    """set_default_size in design pixels (scaled), never larger than the usable screen area."""
-    w, h = workarea()
-    window.set_default_size(min(px(width), w - 32), min(px(height), h - TITLE_AND_MARGIN))
+def screen_size():
+    """(width, height) of the whole screen, or a 1080p guess if it can't be read."""
+    try:
+        g = _monitor().get_geometry()
+        return int(g.width), int(g.height)
+    except (AttributeError, TypeError, ValueError):
+        return 1920, 1080
+
+
+def fill(window):
+    """Full screen: no title bar and no taskbar, so every screen needs its own way out."""
+    window._loop_fill = True
+    window.set_resizable(True)  # a fixed-size window may be refused full screen
+    window.set_default_size(*screen_size())  # also covers a test screen with no window manager
+    # GTK works out a window's minimum height at its narrowest width, where wrapping text is very tall; it would
+    # then lay the window out taller than the screen. Fixing the minimum width at the screen's avoids that.
+    window.set_size_request(*screen_size())
+    window.fullscreen()
+
+
+# --- closing by itself when nobody is using it
+IDLE_CLOSE_S = 5 * 60  # LOOP's windows close after this long without use, so the video comes back
+_last_use = [time.monotonic()]
+_ACTIVE = {"BUTTON_PRESS", "KEY_PRESS", "SCROLL", "MOTION_NOTIFY", "TOUCH_BEGIN"}
+
+
+def touch():
+    """Count now as use (also done for every click, key, scroll or mouse movement in any of this program's
+    windows, pop-ups and dialogs)."""
+    _last_use[0] = time.monotonic()
+
+
+def close_when_idle(close, busy=lambda: False, seconds=IDLE_CLOSE_S):
+    """Call close() once nothing in this program has been used for `seconds`. busy() true (a step running) counts
+    as use; close may refuse, and is then tried again."""
+    def on_event(event, *_):
+        try:
+            if event.type.value_nick.upper().replace("-", "_") in _ACTIVE:
+                touch()
+        except AttributeError:
+            pass
+        Gtk.main_do_event(event)
+    Gdk.event_handler_set(on_event)
+    touch()
+
+    def tick():
+        if busy():
+            touch()
+        elif time.monotonic() - _last_use[0] > seconds:
+            close()
+            touch()  # if it refused, wait a full period before trying again
+        return True
+    GLib.timeout_add_seconds(5, tick)

@@ -4,7 +4,7 @@ What {{identity.displays_name}} do on their own, and how to open Staff Display T
 
 ## What the Displays Do
 
-The displays play their video on a loop by themselves. They start again after a power cut and keep playing when the internet is down. You only need Staff Display Tools to **change the video** or to **check a problem**.
+Each display's Raspberry Pi plays its video on a loop by itself. It starts again after a power cut and keeps playing when the internet is down. You only need Staff Display Tools to **change the video** or to **check a problem**.
 
 Use the **mouse only**. Keyboard shortcuts are unreliable over Raspberry Pi Connect.
 
@@ -28,10 +28,16 @@ Leave the screen orientation settings as they are: don't turn the screen in the 
 3. Click a button **once**. It turns **yellow** and says what it is doing. Extra clicks are ignored, so wait for the message under the buttons.
 4. When you finish, click **Start fullscreen playback**.
 
-While Staff Display Tools is open the video pauses, so it never covers the window or Help. It carries on when you click **Start fullscreen playback** or the window closes. (During a burn-in test it keeps playing, in a window.)
+Staff Display Tools fills the screen, and the video pauses while it is open. It carries on when you click **Start fullscreen playback**. (During a burn-in test the video keeps playing behind it.)
 
 ![Staff Display Tools with its six buttons](images/main-window.png)
 
-The window closes by itself after 10 minutes without use, so it never stays on the public screen.
+Video playback resumes automatically if Staff Display Tools is idle for 5 minutes, even with Help or Settings open, so it never stays on the public screen.
 
-The **version** under the heading (for example "Version 1.2.0") opens **Release Notes**: what changed in each update, newest first.
+**About**, **Release Notes**, **Display status** and **Performance history** open on top of the window. Close one with the round **×** at its top right, or click outside it.
+
+## Search Help
+
+Type a word in the bar at the top of Help to find the sections that mention it, then click a result. **Clear search** goes back to where you were.
+
+The **version** under the heading (for example "Version 1.3.0") opens **Release Notes**: what changed in each update, newest first.

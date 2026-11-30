@@ -46,11 +46,11 @@ DEFAULT_SETTINGS = {
 #   installing      updates being installed (if the Pi restarts now: "interrupted")
 #   interrupted     the Pi restarted mid-install; repair before anything else
 #   installed       updates installed; restart pending
-#   post_update     after the update restart; choose Check for updates or Set Read-only
+#   post_update     after the update restart; the video plays again, still Read/write, until Set Read-only
 #   ro_on_pending   read-only switched on for next boot; restart to finish (then the file goes)
 # Each stage records the boot it was set in; settle() moves it on after a restart.
 # "origin" is "ro" (started from read-only) or "rw" (Setup Mode already read/write).
-MAINT_HOLD_STAGES = {"ready", "installing", "interrupted", "installed", "post_update"}
+MAINT_HOLD_STAGES = {"ready", "installing", "interrupted", "installed"}
 
 
 def now_iso():
@@ -83,6 +83,25 @@ def remove(path):
 
 
 # --- system facts
+def lock_alive(path, script):
+    """True while the process named in a lock file is running `script`. A finished process that its parent has not
+    collected yet (a zombie) still answers os.kill, and a number can be reused by another program, so both count
+    as gone; otherwise a closed window could keep the video paused."""
+    try:
+        with open(path) as f:
+            pid = int(f.read().strip())
+        if not os.path.isdir("/proc"):  # not Linux (the tests on a Mac): the plain check
+            os.kill(pid, 0)
+            return True
+        with open(f"/proc/{pid}/stat") as f:
+            state = f.read().rsplit(")", 1)[1].split()[0]
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            cmdline = f.read()
+    except (OSError, ValueError, IndexError):
+        return False
+    return state != "Z" and script.encode() in cmdline
+
+
 def usb_ok():
     return os.path.ismount(DATA)
 
@@ -217,6 +236,9 @@ def settle():
     stage = d.get("stage")
     if not stage or d.get("boot") == boot_id():
         return d
+    if stage == "post_update" and ro_now():  # Read-only Mode was set some other way: nothing is left to do
+        remove(MAINT_FILE)
+        return {}
     nxt, note = stage, None
     if stage == "ro_off_pending":
         nxt, note = ("ready", None) if not ro_now() else ("ro_off_pending", "Read-only Mode was still on after the restart.")

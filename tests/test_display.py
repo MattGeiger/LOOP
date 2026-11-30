@@ -69,13 +69,17 @@ display_player.wait_for_drive = lambda: True
 real_popen, real_sleep = subprocess.Popen, display_player.time.sleep
 display_player.time.sleep = sleep
 display_player.subprocess.Popen = popen
-open(os.path.join(tmp, "loop-staff-tools.pid"), "w").write(str(os.getpid()))
+tools = real_popen([sys.executable, "-c", "import time; time.sleep(120)", "staff_tools"])  # stands in for the window
+real_sleep(0.3)
+open(os.path.join(tmp, "loop-staff-tools.pid"), "w").write(str(tools.pid))
 check(run_player() == "Waited", "a player starting at login waits while Staff Display Tools is open")
 open(os.path.join(tmp, "loop-restart-requested"), "w").close()
 check(run_player() == "Started" and "--fullscreen" not in started[-1],
       "after Restart video it starts at once, in a window behind Staff Display Tools")
 check(not os.path.exists(os.path.join(tmp, "loop-restart-requested")), "the restart request is used once")
 display_player.subprocess.Popen, display_player.time.sleep = real_popen, real_sleep
+tools.kill()
+tools.wait()
 
 # Performance history runs, and skips a row cut short by a power cut.
 logs = os.path.join(tmp, "data", "logs")

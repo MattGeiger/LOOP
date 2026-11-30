@@ -39,12 +39,13 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | Help | `circle-question-mark` |
 | About | `info` |
 | Settings | `settings` |
+| Switch to Read-only Mode (the warning shown in Read/write Mode) | `file-lock` |
 
 ### Setup & Burn-in
 
 | Control | Icon |
 | --- | --- |
-| Finish setup (go live) | `clapperboard` |
+| Go live now | `clapperboard` |
 | Go live and restart | `clapperboard` |
 | Change settings | `settings` |
 | Start burn-in test | `flame` |
@@ -67,12 +68,14 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 
 | Control | Icon |
 | --- | --- |
-| Start (the wizard's first button) | `circle-fading-play` |
+| Start (the wizard's first step) | `circle-fading-play` |
 | Open LOOP Setup (step by step) | `circle-fading-play` |
 | Look again (USB drive) | `usb` |
 | Choose a picture…, Choose a picture or video… | `image-plus` |
 | Use readable #… | `contrast` |
 | Save settings, Save and set up | `save` |
+| Quit without saving | `save-off` |
+| Back / Next, the side arrows of LOOP Setup and Settings; Back to Home | `circle-arrow-left` / `circle-arrow-right` |
 
 ### Update Software
 
@@ -88,7 +91,7 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | Check for updates, Check again | `refresh-cw` |
 | Open Update Software | `refresh-cw` |
 | I understand, switch modes and restart | `file-cog` |
-| Skip updates & set Read-only Mode | `refresh-cw-off` |
+| Skip & reset Read-only Mode, Cancel and set Read-only Mode | `refresh-cw-off` |
 | Update selected | `list-checks` |
 | Update all (N) | `download` |
 | Restart now | `power` |
@@ -96,17 +99,19 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | Try again | `rotate-ccw` |
 | Change settings (Settings window) (link) | `settings` |
 | Resume video without read-only (not recommended) (link) | `monitor-play` |
-| Cancel, Cancel update | `x` |
-| Done | `check` |
+
 
 ### Everywhere
 
 | Control | Icon |
 | --- | --- |
 | Close, Cancel | `x` |
+| Close a pop-up (top right corner, icon only) | `circle-x` |
+| Search help (in the search bar) / Clear search | `search` / `x` |
+| Return to Staff Display Tools, Return to LOOP Setup (leaving Help) | `arrow-left` |
 | Done (finishes a task) | `check` |
-| Back / Next / Continue, and Help's Previous / Next | `arrow-left` / `arrow-right` |
-| Help's Close and All guides | `x` / `arrow-left` |
+| Continue, and Help's Previous / Next | `arrow-left` / `arrow-right` |
+| Help's All guides | `arrow-left` |
 | Source Code on GitHub | `github` |
 | A button at work | `loader-circle` (spinning) |
 
@@ -118,15 +123,17 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 - `refresh-cw` means software updates only. The USB **Look again** uses `usb`.
 - `monitor-cog` means setting up this display. `settings` means changing values.
 - `file-cog` and `file-lock` are the read/write and read-only pair.
-- `circle-fading-play` means beginning setup: the wizard's Start step, its Start button, and Open LOOP Setup.
+- `circle-fading-play` means beginning setup: the wizard's Start step and Open LOOP Setup.
 - `wrench` and `rotate-ccw` were added in 1.1.0 for the recovery buttons Update Software already had.
 
 ## Rules for icons
 
-- **Always icon plus text.** The only icon without a label is the window close X.
+- **Always icon plus text.** The only icons without a label are a pop-up's close `circle-x`, the magnifier
+  inside the search bar, and the side arrows of LOOP Setup and Settings (the first page's left arrow says
+  **Back to Home**).
 - **Placement:** the icon goes to the left of the label.
 - **Size** at the 1280×720 design size, scaled with the window like everything else: 18 px in buttons, 22 px in
-  the main window's large cards, 14 px in step pills and tabs.
+  the main window's large cards, 14 px in step pills and tabs, 72 px for the side arrows.
 - **Line:** Lucide's standard 2 px stroke, no fill.
 - **Color:**
   - An icon takes its control's text color, including the dark text on yellow primary buttons.
@@ -137,18 +144,31 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 
 ## Navigation
 
+Every window fills the screen, so each one carries its own way out, in a fixed place:
+
+- **Headings:** every full page names itself at the upper left: the title (the place you are in), and under it
+  one line saying what the place is for.
+- **Full pages:** **Close** is in the bottom right button cluster, left of the other buttons on that row.
+- **Pop-ups:** a `circle-x` in the top right corner. Clicking outside the card closes it too.
+- **LOOP Setup and Settings:** large `circle-arrow-left` and `circle-arrow-right` buttons, halfway down the left
+  and right edges, turn the pages; an arrow that can't be used is muted. The first page's left arrow says
+  **Back to Home** and leaves (with a second click if something would be lost). The bottom row holds **Quit
+  without saving** and the save button: **Save settings** (muted until something changes) or, on the wizard's
+  last step, **Save and set up**.
+- **Help:** **Return to Staff Display Tools** (primary) at the bottom right of the index and the last guide.
+
 - **LOOP Setup steps are clickable.**
   - You can always go back to an earlier step.
   - A step opens only once the step before it is complete.
   - Steps not yet reachable look muted and ignore clicks.
-- **Settings tabs** are all clickable, since every value already exists. They use the same icons as the wizard
-  steps.
+- **Settings tabs** are all clickable, since every value already exists. They look and use the same icons as the
+  wizard steps, and the side arrows turn the pages too.
 - **Update Software steps are progress markers, not buttons.** Each one depends on the display's real state and
   a restart, so they look like pills but aren't clickable.
 
 ## Wording
 
-- **Sentence case by default:** "Change settings", "Check for updates", "Finish setup (go live)",
+- **Sentence case by default:** "Change settings", "Check for updates", "Go live now",
   "Performance history".
 - **Title Case only for a few proper terms,** so they stand out:
   - LOOP's names for its modes and windows, for example **Read-only Mode** and **Staff Display Tools**.
@@ -165,7 +185,7 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | Setup & Burn-in | The window and its button |
 | Setup Mode, Production Mode | The display's two modes |
 | LOOP Setup | The setup wizard |
-| Read-only Mode, Read/write Mode | Also in "Set Read-only Mode" and "Skip updates & set Read-only Mode" |
+| Read-only Mode, Read/write Mode | Also in "Set Read-only Mode" and "Skip & reset Read-only Mode" |
 | Update Software | The window and its button |
 | Raspberry Pi Connect, Raspberry Pi OS, Pi Imager | Brand names |
 
@@ -190,7 +210,8 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 
 - Icons are [Lucide](https://lucide.dev) SVGs (ISC license), bundled in `src/icons/` with Lucide's license.
 - Every icon comes from `lucide-static` 1.80.0, except `github`. Lucide has since removed its brand icons, so that
-  one comes from `lucide-static` 1.0.0, the last release that included it. It is the same style and license.
+  one comes from `lucide-static` 1.0.0, the last release that included it. `circle-x`, `save-off` and `search`
+  were written from the same drawings in `lucide-react` 1.31.0. All are the same style and license.
 - About credits Lucide under "Made with".
 - To add an icon:
   1. Add its meaning to this document.

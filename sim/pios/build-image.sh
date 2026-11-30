@@ -83,6 +83,8 @@ EOF
 install -m 644 /w/loop-sim-grub.service $T/etc/systemd/system/loop-sim-grub.service
 install -m 755 /w/loop-sim-initramfs $T/usr/local/sbin/loop-sim-initramfs
 install -m 755 /w/loop-sim-grubcfg $T/usr/local/sbin/loop-sim-grubcfg
+install -m 755 /w/loop-sim-shutdown $T/usr/local/sbin/loop-sim-shutdown
+install -m 644 /w/loop-sim-shutdown.service $T/etc/systemd/system/loop-sim-shutdown.service
 
 chroot $T /bin/bash -euo pipefail <<'CHROOT'
 export DEBIAN_FRONTEND=noninteractive
@@ -104,7 +106,7 @@ grub-mkstandalone --format=arm64-efi --output=/boot/efi/EFI/BOOT/BOOTAA64.EFI \
   --modules="part_gpt fat ext2 search search_fs_file configfile linux normal" \
   "boot/grub/grub.cfg=/tmp/bootstrap.cfg"
 chmod -x /etc/grub.d/10_linux /etc/grub.d/20_linux_xen /etc/grub.d/30_uefi-firmware 2>/dev/null || true
-systemctl enable loop-sim-grub.path >/dev/null 2>&1
+systemctl enable loop-sim-grub.path loop-sim-shutdown.service >/dev/null 2>&1
 CHROOT
 
 # update-grub cannot see the disk from inside a container, so write a minimal menu for the first boot;

@@ -65,11 +65,11 @@ button.step.step-active:hover { border-color: @accent_deep@; }
 button.step.step-muted:hover { border-color: alpha(@border@, 0.85); }
 """
 
-STORAGE_WARNING = ("Always switch back to Read-only Mode before the video resumes. Without it, losing "
-                   "power (a pulled plug or an outage) can corrupt the storage card, and the display "
+STORAGE_WARNING = ("Always switch back to Read-only Mode when you're done. Without it, losing "
+                   "power (a pulled plug or an outage) can corrupt the storage card, and the Raspberry Pi "
                    "may not start again until it is repaired.")
 RW_TEST_WARNING = ("Read/write Mode is not recommended. If the Pi loses power during the test, the storage "
-                   "card can be corrupted and the display may not start again until it is repaired. "
+                   "card can be corrupted and the Raspberry Pi may not start again until it is repaired. "
                    "The test also won't show how the display behaves as it will run in service.")
 GROUPS = [("system", "Raspberry Pi OS & security"), ("vlc", "VLC video player"),
           ("connect", "Raspberry Pi Connect"), ("chromium", "Chromium browser")]
@@ -159,40 +159,40 @@ def problem(rc, out):
 class AdminWindow(Gtk.Window):
     """Shared frame: heading, step pills, a body that each page replaces, and a button row."""
 
-    def __init__(self, parent, title, eyebrow):
+    auto_close = True  # every page has Close, leftmost of its buttons (full screen has no title bar)
+
+    def __init__(self, parent, title, subtitle):
         super().__init__(title=title)
         self.get_style_context().add_class("staff")
         self.set_transient_for(parent)
-        self.set_default_size(ui_screen.px(1100), -1)  # designed for 1280x720 (ui_screen)
-        self.set_resizable(False)
-        self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_keep_above(True)
+        ui_screen.fill(self)  # designed for 1280x720 (ui_screen)
         self.busy = False
         self.token = 0
         self.confirm = None
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        for side, px in (("top", 18), ("bottom", 18), ("start", 32), ("end", 32)):
+        for side, px in (("top", 14), ("bottom", 14), ("start", 32), ("end", 32)):
             getattr(outer, f"set_margin_{side}")(px)
         self.add(outer)
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        head.pack_start(_label(eyebrow, "eyebrow", wrap=False, weight="semibold"), False, False, 0)
-        self.title_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)  # subclasses may add a line
-        self.title_box.pack_start(_label(title, "heading", wrap=False, weight="bold", xalign=1.0), False, False, 0)
-        head.pack_end(self.title_box, False, False, 0)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)  # where you are, and what it is for
+        names.pack_start(_label(title, "heading", wrap=False, weight="bold"), False, False, 0)
+        names.pack_start(_label(subtitle, "subtitle", wrap=False), False, False, 0)
+        head.pack_start(names, False, False, 0)
+        self.head = head  # subclasses may add something at the right
         outer.pack_start(head, False, False, 0)
         rule = Gtk.Box()
         rule.get_style_context().add_class("rule")
         rule.set_halign(Gtk.Align.START)
-        rule.set_margin_top(10)
+        rule.set_margin_top(6)
         outer.pack_start(rule, False, False, 0)
         self.steps = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)  # step pills: always in view
         self.steps.set_margin_top(12)
         outer.pack_start(self.steps, False, False, 0)
         middle = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)  # scrolls if needed; pills, buttons stay
-        outer.pack_start(middle, False, False, 0)
+        outer.pack_start(middle, True, True, 0)  # takes the spare height, so the buttons sit at the bottom
         self.fit_body = middle
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        self.body.set_margin_top(12)
+        self.body.set_margin_top(8)
         middle.pack_start(self.body, False, False, 0)
         self.msg = _label("", "message")
         self.msg.set_margin_top(10)
@@ -211,9 +211,15 @@ class AdminWindow(Gtk.Window):
 
     # --- building pages
     def page(self, title, text="", steps=None, active=None, warn=None, danger=None, extra=None,
-             buttons=(), links=(), msg=""):
+             buttons=(), links=(), msg="", locked=False):
         """Replace the window content. buttons: (label, callback, kind, busy_label);
-        kind is "primary" or "ghost". links: small text buttons (label, callback)."""
+        kind is "primary" or "ghost". links: small text buttons (label, callback).
+        locked: a step that must not be left (installing, repairing)."""
+        buttons = list(buttons)
+        if self.auto_close and not locked and not any(b[0] in ("Close", "Cancel") for b in buttons):
+            buttons.insert(0, ("Close", self.destroy, "ghost", ""))  # press() already refuses while a step runs
+        if self.auto_close:
+            buttons.sort(key=lambda b: b[0] != "Close")  # stable: Close first, the rest in their order
         self.token += 1
         self.busy = False
         self.confirm = None
@@ -237,10 +243,15 @@ class AdminWindow(Gtk.Window):
             b = Gtk.Button()
             b.get_style_context().add_class("link-btn")
             b.set_relief(Gtk.ReliefStyle.NONE)
-            b.add(ui_icons.IconLabel(text_, "hint"))
+            face = ui_icons.IconLabel(text_, "hint")
+            face.set_halign(Gtk.Align.START)  # stacked links share a left edge
+            b.add(face)
+            b.set_halign(Gtk.Align.START)
             b.connect("clicked", lambda btn, cb=cb: cb(btn))
             linkbox.pack_start(b, False, False, 0)
+        linkbox.set_valign(Gtk.Align.END)
         self.foot.pack_start(linkbox, False, False, 0)
+        level = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)  # outlined and filled buttons: one height
         for text_, cb, kind, busy_text in reversed(buttons):
             b = Gtk.Button()
             b.get_style_context().add_class("pill")
@@ -248,6 +259,8 @@ class AdminWindow(Gtk.Window):
                 b.get_style_context().add_class("ghost")
             b.add(ui_icons.IconLabel(text_, markup=_bold(text_)))
             b.orig_text = text_
+            b.set_valign(Gtk.Align.END)  # its own height, however tall the links beside it are
+            level.add_widget(b)
             b.connect("clicked", lambda btn, cb=cb, bt=busy_text: self.press(btn, cb, bt))
             self.foot.pack_end(b, False, False, 0)
         self.show_all()
@@ -323,7 +336,7 @@ class AdminWindow(Gtk.Window):
         count = _label(f"{seconds}", "count", wrap=False, weight="bold")
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         box.pack_start(count, False, False, 0)
-        box.pack_start(_label("seconds until the display restarts.\nThis window closes and the "
+        box.pack_start(_label("seconds until the Raspberry Pi restarts.\nThis window closes and the "
                               "screen goes dark for about a minute.", "step-body"), False, False, 0)
         self.page(title, text, steps, active, warn=warn, extra=box,
                   buttons=[("Restart now", self.do_restart, "primary", "Restarting…")])
@@ -353,9 +366,22 @@ class AdminWindow(Gtk.Window):
 # ============================================================ Update Software
 class UpdateWindow(AdminWindow):
     def __init__(self, parent):
-        super().__init__(parent, "Update Software", "SOFTWARE UPDATE")
+        super().__init__(parent, "Update Software", "Install updates safely, then return to Read-only Mode.")
         self.found = {}
         self.show_current()
+
+    def show_set_ro(self):
+        """Straight to "Set Read-only Mode" (from the Read/write Mode flag), unless an update step must come first."""
+        if not (loop_state.usb_ok() and loop_state.helper_installed()) or loop_state.ro_now():
+            return self.show_current()
+        d = loop_state.maint()
+        if d.get("stage") not in (None, "ready", "post_update"):
+            return self.show_current()
+        self.origin = d.get("origin", "rw")
+        self.page("Set Read-only Mode", "LOOP is in Read/write Mode. Read-only Mode protects the storage card from "
+                  "power cuts. The Raspberry Pi restarts, then the video resumes by itself. You'll need the "
+                  "administrator password.", UPDATE_STEPS, 2, warn=self.test_note(), danger=STORAGE_WARNING,
+                  buttons=[("Set Read-only Mode", self.do_ro_on, "primary", "Waiting for the password…")])
 
     def show_current(self):
         if not loop_state.usb_ok():
@@ -411,15 +437,14 @@ class UpdateWindow(AdminWindow):
                       "Takes about 10 to 30 minutes, including three restarts. You'll need the "
                       "administrator password.",
                       UPDATE_STEPS, 0, warn=self.test_note(),
-                      buttons=[("Cancel", self.destroy, "ghost", ""),
-                               ("I understand, switch modes and restart", self.do_ro_off, "primary",
+                      buttons=[("I understand, switch modes and restart", self.do_ro_off, "primary",
                                 "Waiting for the password…")])
         else:
             self.page("This display is already in Read/write Mode",
                       "It's in Setup Mode without read-only protection, so updates can be installed "
                       "right away. The video pauses until you finish. You'll need the administrator "
-                      "password.", UPDATE_STEPS, 1, warn=self.test_note(),
-                      buttons=[("Cancel", self.destroy, "ghost", ""),
+                      "password.", UPDATE_STEPS, 1, warn=self.test_note(), danger=STORAGE_WARNING,
+                      buttons=[("Cancel and set Read-only Mode", self.do_ro_on, "ghost", "Waiting for the password…"),
                                ("Continue", self.do_start_rw, "primary", "Waiting for the password…")])
 
     def do_ro_off(self):
@@ -444,10 +469,10 @@ class UpdateWindow(AdminWindow):
     def p_ro_off_pending(self, note):
         if note:  # restarted, but read-only is still on
             return self.page("Read-only Mode is still on", note, UPDATE_STEPS, 0,
-                             buttons=[("Cancel update", self.do_cancel, "ghost", "Cancelling…"),
+                             buttons=[("Cancel and set Read-only Mode", self.do_cancel, "ghost", "Cancelling…"),
                                       ("Try again", self.do_ro_off, "primary", "Waiting for the password…")])
         self.page("Restart to continue", "Read-only Mode turns off after a restart.", UPDATE_STEPS, 0,
-                  buttons=[("Cancel update", self.do_cancel, "ghost", "Cancelling…"),
+                  buttons=[("Cancel and set Read-only Mode", self.do_cancel, "ghost", "Cancelling…"),
                            ("Restart now", self.do_restart, "primary", "Restarting…")])
 
     def do_cancel(self):
@@ -462,30 +487,30 @@ class UpdateWindow(AdminWindow):
     # --- steps 4-7: proceed, check, choose, install
     def p_ready(self, note=None):
         if self.origin == "rw":
-            text = "The video is paused until you finish. Check for updates to continue, or Cancel to resume it."
-            alt = ("Cancel", self.do_finish_rw, "ghost", "Finishing…")
+            text = "The video is paused while you work here. Check for updates, or set Read-only Mode to finish now."
+            alt = ("Cancel and set Read-only Mode", self.do_ro_on, "ghost", "Waiting for the password…")
         else:
             text = ("This display is no longer in Read-only Mode, so updates can be installed. The video "
-                    "stays off until updates are finished and Read-only Mode is back on.")
-            alt = ("Skip updates & set Read-only Mode", self.do_ro_on, "ghost", "Waiting for the password…")
+                    "stays off while you work here; left alone for 5 minutes, it plays again.")
+            alt = ("Skip & reset Read-only Mode", self.do_ro_on, "ghost", "Waiting for the password…")
         self.page("Ready to update", text, UPDATE_STEPS, 1, warn=note,
                   buttons=[alt, ("Check for updates", self.do_check, "primary", "Checking for updates…")],
                   links=[("Change settings (Settings window)", lambda btn: self.get_transient_for().open_admin("settings"))]
-                  + list(self.escape_links()))
+                  + self.escape_links())
 
     def escape_links(self):
-        if self.origin == "rw":
-            return ()
         return [("Resume video without read-only (not recommended)", self.do_escape)]
 
     def do_escape(self, btn):
         def go():
-            d = loop_state.maint()
-            loop_state.set_maint(d.get("stage", "post_update"), origin=self.origin, resume_without_ro=True)
+            if self.origin == "rw":  # it was in Read/write Mode before: nothing is left to finish
+                loop_state.end_maint()
+            else:
+                d = loop_state.maint()
+                loop_state.set_maint(d.get("stage", "post_update"), origin=self.origin, resume_without_ro=True)
             self.page("Video resumed without read-only protection",
                       "The video comes back in a few seconds. Staff Display Tools shows a warning until "
-                      "Read-only Mode is back on. To finish, open Update Software and click Set "
-                      "Read-only Mode.", danger=STORAGE_WARNING,
+                      "Read-only Mode is back on. Click that warning to set it.", danger=STORAGE_WARNING,
                       buttons=[("Close", self.destroy, "primary", "")])
         self.twice(btn, "Click again to resume video without read-only protection", STORAGE_WARNING, go)
 
@@ -541,14 +566,10 @@ class UpdateWindow(AdminWindow):
         self.install(chosen)
 
     def p_uptodate(self):
-        if self.origin == "rw":
-            buttons = [("Check again", self.do_check, "ghost", "Checking…"),
-                       ("Done", self.do_finish_rw, "primary", "Finishing…")]
-        else:
-            buttons = [("Check again", self.do_check, "ghost", "Checking…"),
-                       ("Set Read-only Mode", self.do_ro_on, "primary", "Waiting for the password…")]
-        self.page("Everything is up to date", "No updates are waiting.", UPDATE_STEPS, 2,
-                  warn=None if self.origin == "rw" else STORAGE_WARNING, buttons=buttons,
+        self.page("Everything is up to date", "No updates are waiting. Set Read-only Mode to finish.",
+                  UPDATE_STEPS, 2, warn=STORAGE_WARNING,
+                  buttons=[("Check again", self.do_check, "ghost", "Checking…"),
+                           ("Set Read-only Mode", self.do_ro_on, "primary", "Waiting for the password…")],
                   links=self.escape_links())
 
     def log_view(self):
@@ -572,7 +593,7 @@ class UpdateWindow(AdminWindow):
         loop_state.set_maint("installing", origin=self.origin, groups=groups)
         sw, add = self.log_view()
         self.page("Installing updates…", "Leave the display on. This usually takes 5 to 20 minutes. "
-                  "If the power goes out, the next start offers a repair.", UPDATE_STEPS, 1, extra=sw)
+                  "If the power goes out, the next start offers a repair.", UPDATE_STEPS, 1, extra=sw, locked=True)
         self.busy = True
 
         def done(rc, out):
@@ -599,7 +620,7 @@ class UpdateWindow(AdminWindow):
 
     def do_repair(self):
         sw, add = self.log_view()
-        self.page("Repairing…", "Finishing the interrupted install.", UPDATE_STEPS, 1, extra=sw)
+        self.page("Repairing…", "Finishing the interrupted install.", UPDATE_STEPS, 1, extra=sw, locked=True)
         self.busy = True
 
         def done(rc, out):
@@ -614,38 +635,28 @@ class UpdateWindow(AdminWindow):
 
     # --- steps 9-10: after the update restart
     def p_post(self, note=None):
-        if self.origin == "rw":
-            return self.page("Updates are finished", "Click Done to resume the video.", UPDATE_STEPS, 3,
-                             warn=note,
-                             buttons=[("Check for updates", self.do_check, "ghost", "Checking for updates…"),
-                                      ("Done", self.do_finish_rw, "primary", "Finishing…")])
         self.page("Updates are finished",
-                  "The display is still in Read/write Mode, so the video stays off. Set Read-only Mode "
-                  "to protect the display and bring the video back, or check for more updates.",
+                  "The video plays again when you leave this page, but the Raspberry Pi is still in Read/write "
+                  "Mode. Set Read-only Mode to protect it, or check for more updates.",
                   UPDATE_STEPS, 2, warn=note, danger=STORAGE_WARNING,
                   buttons=[("Check for updates", self.do_check, "ghost", "Checking for updates…"),
-                           ("Set Read-only Mode", self.do_ro_on, "primary", "Waiting for the password…")],
-                  links=self.escape_links())
+                           ("Set Read-only Mode", self.do_ro_on, "primary", "Waiting for the password…")])
 
     def do_ro_on(self):
         def done(rc, out):
             if rc:
                 return self.unbusy(problem(rc, out))
+            loop_state.stop_test("Stopped to set Read-only Mode")  # the restart ends it anyway
             loop_state.set_maint("ro_on_pending", origin=self.origin)
             self.restart_page("Read-only Mode is set", "After the restart the display is protected again "
                               "and the video resumes by itself.", UPDATE_STEPS, 3)
         run_root(["ro-on"], done)
 
-    def do_finish_rw(self):
-        loop_state.end_maint()
-        self.page("Finished", "The video resumes in a few seconds.", UPDATE_STEPS, 3,
-                  buttons=[("Close", self.destroy, "primary", "")])
-
 
 # ============================================================ Setup Mode
 class SetupWindow(AdminWindow):
     def __init__(self, parent):
-        super().__init__(parent, "Setup & Burn-in", "SETUP MODE")
+        super().__init__(parent, "Setup & Burn-in", "Test this display before it goes into service.")
         self.parent_tools = parent
         self.unlocked = False
         self.ssh_off = None
@@ -789,7 +800,7 @@ class SetupWindow(AdminWindow):
             failing = False
         running = running and not finished
         s = t.get("settings", b["settings"]) if running else b["settings"]
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.pack_start(self.status_box(), False, False, 0)
         box.pack_start(self.settings_box(s), False, False, 0)
         if running and failing:  # it can't pass any more: stop it, change the settings, test again
@@ -809,7 +820,7 @@ class SetupWindow(AdminWindow):
                        ("Start burn-in test" if not finished else "Start another test", self.do_start, "primary",
                         "Waiting for the password…")]
             links = []
-        buttons.insert(0, ("Finish setup (go live)…", self.p_golive, "ghost", ""))
+        buttons.insert(0, ("Go live now", self.p_golive, "ghost", ""))
         mode = "Read-only" if loop_state.ro_now() else "Read/write"
         self.page("Burn-in test", f"Setup Mode: the display is being tested before it goes into service. "
                   f"Right now it is in {mode} Mode." + (" Settings are locked while a test runs." if running else ""),
@@ -872,7 +883,7 @@ class SetupWindow(AdminWindow):
             self.say("The burn-in test was stopped.")
         self.twice(btn, "Click again to stop the test", "Stopping ends this test. A new test starts from zero.", go)
 
-    # --- Finish setup (go live)
+    # --- Go live now
     def p_golive(self):
         passed = burnin_eval.last_pass()
         t = loop_state.burnin()["test"]
@@ -896,7 +907,7 @@ class SetupWindow(AdminWindow):
         box.pack_start(verdict, False, False, 0)
         if t.get("state") in ("running", "pending_restart"):
             box.pack_start(_label("The burn-in test that is running will be stopped.", "warn"), False, False, 0)
-        self.page("Finish Setup and go live",
+        self.page("Go live",
                   "Going live turns on Read-only Mode, switches the display to Production Mode, keeps "
                   "24 hours of Performance history, and restarts. The video resumes after the restart.",
                   extra=box,

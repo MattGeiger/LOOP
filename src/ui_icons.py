@@ -46,7 +46,7 @@ ICONS = {
     "Version": "rocket",
     "Source Code on GitHub": "github",
     # Setup & Burn-in
-    "Finish setup (go live)": "clapperboard",
+    "Go live now": "clapperboard",
     "Go live and restart": "clapperboard",
     "Change settings": "settings",
     "Change settings (Settings window)": "settings",
@@ -79,7 +79,8 @@ ICONS = {
     # Update Software controls
     "Open Update Software": "refresh-cw",
     "Check again": "refresh-cw",
-    "Skip updates & set Read-only Mode": "refresh-cw-off",
+    "Skip & reset Read-only Mode": "refresh-cw-off",
+    "Switch to Read-only Mode": "file-lock",
     "I understand, switch modes and restart": "file-cog",
     "Update selected": "list-checks",
     "Update all": "download",
@@ -90,11 +91,18 @@ ICONS = {
     "Resume video without read-only (not recommended)": "monitor-play",
     # Everywhere
     "Close": "x",
+    "Close pop-up": "circle-x",
     "Cancel": "x",
-    "Cancel update": "x",
+    "Cancel and set Read-only Mode": "refresh-cw-off",
+    "Quit without saving": "save-off",
+    "Search help": "search",
+    "Clear search": "x",
+    "Return to Staff Display Tools": "arrow-left",
+    "Return to LOOP Setup": "arrow-left",
     "Done": "check",
-    "Back": "arrow-left",
-    "Next": "arrow-right",
+    "Back": "circle-arrow-left",  # the side arrows of LOOP Setup and Settings
+    "Next": "circle-arrow-right",
+    "Back to Home": "circle-arrow-left",
     "Continue": "arrow-right",
     "Previous": "arrow-left",
 }

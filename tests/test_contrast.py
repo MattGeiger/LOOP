@@ -82,14 +82,14 @@ def check_theme(name, t):
 def check_styles():
     fails = []
     css = ""
-    for f in ("staff_tools.py", "staff_admin.py", "staff_help.py", "settings_ui.py", "ui_icons.py"):
+    for f in ("staff_tools.py", "staff_admin.py", "staff_help.py", "settings_ui.py", "ui_icons.py", "ui_modal.py"):
         s = open(os.path.join(ROOT, "src", f)).read()
         css += "".join(re.findall(r'_?CSS = b"""(.*?)"""', s, re.S))
     for size in re.findall(r"font-size: (\d+(?:\.\d+)?)pt", css):
         if float(size) < 11:
             fails.append(f"font-size {size}pt is below 11 pt")
     rules = re.findall(r"([^{}]+)\{([^}]*)\}", css)
-    for cls in ("about-link", "about-x", "link-btn", "help-toc", "help-back", "help-link", "tab", "choose", "color", "version-link", "step"):
+    for cls in ("about-link", "about-x", "link-btn", "help-toc", "help-back", "help-link", "help-clear", "modal-close", "rw-flag", "side-arrow", "choose", "color", "version-link", "step"):
         sized = any(re.search(r"button\.%s\b" % cls, sel) and "min-height: 24px" in body for sel, body in rules)
         if not sized:
             fails.append(f"button.{cls} has no 24 px minimum target")

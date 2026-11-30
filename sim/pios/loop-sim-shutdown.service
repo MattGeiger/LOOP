@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Matt Geiger, Temple Consulting, LLC.
+[Unit]
+Description=loop-sim: finish the VM boot menu before a restart
+RequiresMountsFor=/boot/firmware /boot/efi
+After=local-fs.target
+# Started before loop-sim-grub.service, so it stops after it.
+Before=loop-sim-grub.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/sbin/loop-sim-shutdown
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target

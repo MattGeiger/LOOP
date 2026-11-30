@@ -86,6 +86,8 @@ def settle(seconds=1.6):
 
 def shot(win, name):
     settle()
+    if isinstance(win, Gtk.Window) and win.get_preferred_size()[0].height > ui_screen.screen_size()[1]:
+        print(f"FAIL {name}: needs {win.get_preferred_size()[0].height}px, taller than the screen")
     gw = win.get_window()
     w, h = gw.get_width(), gw.get_height()
     pb = Gdk.pixbuf_get_from_window(gw, 0, 0, w, h)
@@ -121,6 +123,7 @@ main.restart(find_card(main, "Restart video"))
 shot(main, "restart-confirm")
 rect(main, "restart-confirm", "restart", find_card(main, "Restart video"))
 main.cancel_confirm()
+main.say("")
 
 # A yellow warning (the USB drive unplugged), for Help's troubleshooting guide.
 st_path = os.path.join(DATA, "state", "status.json")
@@ -148,6 +151,49 @@ main.help_win.show_guide(2)
 shot(main.help_win, "help-guide")
 main.help_win.show_guide(4)  # Updates and Setup: wizard and Settings pictures
 shot(main.help_win, "help-guide-setup")
+main.help_win.query.set_text("restart")
+shot(main.help_win, "help-search")
+_i, _heading, _line = __import__("staff_help").search(main.help_win.guides, "restart")[0]
+main.help_win.open_result(_i, _heading)
+settle(0.8)
+shot(main.help_win, "help-search-guide")
+
+
+def typing_keeps_focus(win, how):
+    """Search again from inside a guide, one keystroke at a time: the cursor must stay in the search bar."""
+    win.query.set_text("restart")
+    win.open_result(_i, _heading)
+    settle(0.8)
+    win.query.grab_focus()
+    if how == "replace the old word":
+        win.query.select_region(0, -1)
+        win.query.delete_selection()  # what typing over selected text does first
+    else:
+        win.query.set_position(-1)
+        for _n in "restart":
+            win.query.emit("delete-from-cursor", Gtk.DeleteType.CHARS, -1)
+            settle(0.1)
+    for letter in "video":
+        if not win.query.is_focus():
+            break
+        win.query.emit("insert-at-cursor", letter)
+        settle(0.1)
+    ok = win.query.is_focus() and win.query.get_text() == "video"
+    print(("ok  " if ok else "FAIL") + f" search typing keeps the cursor ({how}): {win.query.get_text()!r}")
+
+
+for _how in ("replace the old word", "erase, then type"):
+    typing_keeps_focus(main.help_win, _how)
+
+# Left alone, LOOP's windows close so the video comes back; a running step keeps them open.
+_closed, _busy = [], [True]
+ui_screen.close_when_idle(lambda: _closed.append(1), busy=lambda: _busy[0], seconds=1)
+settle(7)
+print(("ok  " if not _closed else "FAIL") + " a running step keeps the windows open")
+_busy[0] = False
+settle(7)
+print(("ok  " if _closed else "FAIL") + " left alone, the windows close")
+main.help_win.query.set_text("")
 main.help_win.destroy()
 
 # What a healthy Pi reports (the container has no vcgencmd, and its data folder isn't a mount point).
@@ -175,7 +221,34 @@ upd.p_choose()
 shot(upd, "update-choose")
 upd.p_post()
 shot(upd, "update-post")
+upd.origin = "rw"
+upd.p_ready()
+shot(upd, "update-ready")
+upd.origin = "ro"
+def foot_heights():
+    return {b.get_allocated_height() for b in upd.foot.get_children() if hasattr(b, "orig_text")}
+
+
+upd.p_post()  # a page with no links
+settle(0.6)
+usual = foot_heights()
+for _origin in ("ro", "rw"):  # two stacked links beside the buttons must not stretch them
+    upd.origin = _origin
+    upd.p_ready()
+    settle(0.6)
+    shot(upd, f"update-ready-{_origin}")
+    _heights = foot_heights()
+    print(("ok  " if _heights == usual and len(usual) == 1 else "FAIL")
+          + f" update buttons are the usual height ({_origin}): {_heights} vs {usual}")
+upd.origin = "ro"
+loop_state.ro_now = lambda: False
+upd.show_set_ro()
+shot(upd, "update-set-ro")
+main.refresh()
 upd.destroy()
+shot(main, "main-read-write")
+loop_state.ro_now = lambda: True
+main.refresh()
 
 loop_state.usb_ok = lambda: False  # no USB data drive: Setup & Burn-in sends you to Settings
 main.open_admin("setup")
@@ -194,6 +267,10 @@ for _name, _start, _end in (("setup-burnin-finished", -25, -1), ("setup-burnin-f
                                  "ends": (_dt.now() + _td(hours=_end)).isoformat(timespec="seconds")})
     setup.show_current()
     shot(setup, _name)
+    if isinstance(setup.fit_body.get_parent(), Gtk.Viewport):  # wrapped once; is anything out of view now?
+        _adj = setup.fit_body.get_parent().get_parent().get_vadjustment()
+        if _adj.get_upper() - _adj.get_page_size() > 2:
+            print(f"{_name} SCROLLS by {_adj.get_upper() - _adj.get_page_size():.0f}px")
 loop_state.save_burnin(test={"state": "idle"})
 setup.show_current()
 setup.p_golive()
@@ -215,11 +292,26 @@ st.destroy()
 loop_state.ro_now = lambda: False
 main.open_admin("settings")
 st = main.admin["settings"]
+def save_button(win):
+    return next(b for b in win.foot.get_children() if getattr(b, "orig_text", "") == "Save settings")
+
+
 for pid, *_ in settings_ui.SETTINGS_PAGES:
     st.switch(pid)
+    settle(0.5)
     shot(st, f"settings-{pid}")
+    if save_button(st).get_sensitive():
+        print(f"FAIL settings {pid}: Save settings is lit with nothing changed")
     if isinstance(st.fit_body.get_parent(), Gtk.Viewport):
         print(f"settings page {pid} SCROLLS")
+st.switch("organization")
+_entry = next(w for w in st.form.get_children()[0].get_children() if isinstance(w, Gtk.Box)
+              and isinstance(w.get_children()[0], Gtk.Entry)).get_children()[0]
+_entry.set_text("A new name")
+settle(0.8)
+print("ok   Save settings lights up after a change" if save_button(st).get_sensitive()
+      else "FAIL Save settings stays muted after a change")
+shot(st, "settings-changed")
 st.form = None
 st.values["content.library_url"] = "not a link"
 st.values["theme.accent"] = "#203060"
@@ -296,7 +388,7 @@ results.append(("a step past the furthest reached stays shut", nav.step == 0))
 nav.destroy()
 for what, ok in results:
     print(("ok   " if ok else "FAIL ") + "wizard steps: " + what)
-want = ui_screen.px(1100)
+want = ui_screen.screen_size()[0]  # full screen: long values must never make a page wider
 wide = {k: v for k, v in widths.items() if v > want}
 print(f"wizard widths with long values: {sorted(set(widths.values()))} (design {want})"
       + (f" TOO WIDE on steps {sorted(wide)}" if wide else " ok"))
