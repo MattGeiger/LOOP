@@ -296,21 +296,36 @@ def save_button(win):
     return next(b for b in win.foot.get_children() if getattr(b, "orig_text", "") == "Save settings")
 
 
+def quit_text(win):
+    return next((b.orig_text for b in win.foot.get_children() if getattr(b, "orig_text", "").startswith("Quit")), "")
+
+
 for pid, *_ in settings_ui.SETTINGS_PAGES:
     st.switch(pid)
     settle(0.5)
     shot(st, f"settings-{pid}")
     if save_button(st).get_sensitive():
         print(f"FAIL settings {pid}: Save settings is lit with nothing changed")
+    if quit_text(st) != "Quit settings":
+        print(f"FAIL settings {pid}: the way out says {quit_text(st)!r} with nothing changed")
     if isinstance(st.fit_body.get_parent(), Gtk.Viewport):
         print(f"settings page {pid} SCROLLS")
 st.switch("organization")
 _entry = next(w for w in st.form.get_children()[0].get_children() if isinstance(w, Gtk.Box)
               and isinstance(w.get_children()[0], Gtk.Entry)).get_children()[0]
+_entry_was = _entry.get_text()
 _entry.set_text("A new name")
 settle(0.8)
 print("ok   Save settings lights up after a change" if save_button(st).get_sensitive()
       else "FAIL Save settings stays muted after a change")
+print("ok   the way out says Quit without saving after a change" if quit_text(st) == "Quit without saving"
+      else f"FAIL the way out says {quit_text(st)!r} after a change")
+_entry.set_text(_entry_was)
+settle(0.8)
+print("ok   and Quit settings once the change is undone" if quit_text(st) == "Quit settings"
+      else f"FAIL the way out says {quit_text(st)!r} after undoing the change")
+_entry.set_text("A new name")
+settle(0.8)
 shot(st, "settings-changed")
 st.form = None
 st.values["content.library_url"] = "not a link"
@@ -340,7 +355,7 @@ long_pic = os.path.join(CFG, "a-very-long-picture-file-name-for-the-idle-screen-
 shutil.copy(os.path.join(ROOT, "profiles", "default", "idle-screen-portrait.png"), long_pic)
 wiz.files["file.idle_portrait"] = long_pic
 widths = {}
-for step in range(1, 7):
+for step in range(1, settings_ui.REVIEW):
     wiz.step = step
     wiz.show_step()
     shot(wiz, f"wizard-{step}-{settings_ui.WIZARD_STEPS[step].lower().replace(' ', '-')}")

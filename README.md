@@ -32,8 +32,12 @@ LOOP is part of the same family as LOTTO and FEED, by Matt Geiger, Temple Consul
   display status, Performance history, Help and About, with instant click feedback.
 - **Performance history.** Every 5 seconds: temperatures, throttling, memory and VLC frame statistics, kept
   7+ days in Setup Mode and 24 hours in Production Mode.
-- **Setup Mode and burn-in.** A configurable test (12–96 h; temperature, memory, dropped-frame and uptime
-  limits) judged automatically, then **Go live now**.
+- **Setup Mode and burn-in.** A configurable test (12–96 h; temperature, memory, dropped-frame, playback and
+  uptime limits) judged automatically when its time is up, then **Go live now**. The playback rule checks that the
+  chosen video was really showing new frames, not just that none were dropped.
+- **Self-healing.** A paused video plays again after 10 seconds; a playback watchdog plays a stopped or frozen
+  video again and restarts VLC if needed; VLC's own keys can't pause it; VLC restarts once a day and the whole Pi
+  once a week, at chosen times. All four are switches on the **Self-healing** step of LOOP Setup and Settings.
 - **Read-only operation.** The OS runs read-only so power cuts cannot corrupt it; videos, state and history live
   on the USB drive. **Update Software** handles the read/write window with the administrator password.
 
@@ -114,8 +118,8 @@ it looks the same on any HD television. Below 720p only the middle of a window s
 ## Setup wizard and Settings
 
 After `apt install`, **LOOP Setup** opens at the next login (or from the menu, or `loop-setup-wizard`). It asks for
-the organization's details, the video library link, how the TV is mounted, the data drive, media and colors,
-checks everything (including WCAG contrast) and saves with the administrator password. The same pages are in
+the organization's details, the video library link, how the TV is mounted, the data drive, media, colors and
+self-healing, checks everything (including WCAG contrast) and saves with the administrator password. The same pages are in
 Staff Display Tools > **Settings** for later changes. Both write the same two files through `loop-setup`.
 
 ## Idle screen

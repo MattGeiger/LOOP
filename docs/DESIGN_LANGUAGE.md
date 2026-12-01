@@ -12,12 +12,13 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 
 | Family | Meaning | Icons |
 | --- | --- | --- |
-| **Monitor** | The display itself | `monitor-cog`, `monitor-play`, `monitor-activity`, `monitor` |
+| **Monitor** | The display itself | `monitor-cog`, `monitor-play`, `monitor-activity`, `monitor`, `monitor-x` |
 | **File** | Content and storage | `file-video-camera`, `folder-open`, `file-cog`, `file-lock` |
 | **Cycle** | Software updates | `refresh-cw`, `refresh-cw-off` |
 | **Milestones** | One-time steps in setting up a display | `circle-fading-play`, `flame`, `clapperboard`, `circle-dashed-check` |
 | **Settings** | Changing configuration | `settings` |
 | **Recovery** | Putting something right after a failure | `wrench` (repair), `rotate-ccw` (try again) |
+| **Self-healing** | The display putting its video right by itself, with nobody there | `heart-pulse`, `keyboard-off`, `timer-reset` |
 
 ## Icons by action
 
@@ -40,6 +41,7 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | About | `info` |
 | Settings | `settings` |
 | Switch to Read-only Mode (the warning shown in Read/write Mode) | `file-lock` |
+| No TV connected (warning: no HDMI port detects a TV) | `monitor-x` |
 
 ### Setup & Burn-in
 
@@ -64,6 +66,7 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | This display | `monitor` |
 | Media | `image-plus` |
 | Colors | `palette` |
+| Self-healing | `heart-pulse` |
 | Review | `circle-dashed-check` |
 
 | Control | Icon |
@@ -74,8 +77,13 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
 | Choose a picture…, Choose a picture or video… | `image-plus` |
 | Use readable #… | `contrast` |
 | Save settings, Save and set up | `save` |
-| Quit without saving | `save-off` |
+| Quit without saving (LOOP Setup; Settings while a change is unsaved) | `save-off` |
+| Quit settings (Settings with nothing unsaved: on opening and after saving) | `x` |
 | Back / Next, the side arrows of LOOP Setup and Settings; Back to Home | `circle-arrow-left` / `circle-arrow-right` |
+| Playback watchdog (switch) | `heart-pulse` |
+| Turn off VLC's keyboard and mouse pause (switch) | `keyboard-off` |
+| Daily VLC restart (switch, with its time) | `timer-reset` |
+| Weekly Pi restart (switch, with its day and time) | `power` |
 
 ### Update Software
 
@@ -122,6 +130,11 @@ Setup & Burn-in and Update Software all read it, so the same action can't drift 
   library. `folder-open` is used only for the local videos folder on the USB drive.
 - `refresh-cw` means software updates only. The USB **Look again** uses `usb`.
 - `monitor-cog` means setting up this display. `settings` means changing values.
+- `power` covers both **Restart now** (Update Software) and the **Weekly Pi restart** switch: both restart the
+  whole Pi.
+- `heart-pulse` covers both the **Self-healing** step and its **Playback watchdog** switch: the watchdog is the
+  heart of self-healing. `wrench` stays manual repair (**Repair software**); `heart-pulse` is what the display does
+  on its own.
 - `file-cog` and `file-lock` are the read/write and read-only pair.
 - `circle-fading-play` means beginning setup: the wizard's Start step and Open LOOP Setup.
 - `wrench` and `rotate-ccw` were added in 1.1.0 for the recovery buttons Update Software already had.

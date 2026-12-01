@@ -57,6 +57,9 @@ find "$T" -name __pycache__ -prune -exec rm -rf {} +
 d DEBIAN
 sed "s/@VERSION@/$VERSION/" "$PK/DEBIAN/control.in" > "$T/DEBIAN/control"
 install -m 755 "$PK/DEBIAN/postinst" "$PK/DEBIAN/prerm" "$PK/DEBIAN/postrm" "$T/DEBIAN/"
+# preinst refuses an install that would drop the profile this display is built on (its own list of profiles).
+sed "s/@PROFILES@/$(echo default "$@")/" "$PK/DEBIAN/preinst.in" > "$T/DEBIAN/preinst"
+chmod 755 "$T/DEBIAN/preinst"
 SUFFIX="$( [ $# -gt 0 ] && echo "+$(IFS=+; echo "$*")" || true )"
 OUT="loop-display_${VERSION}${SUFFIX}_all.deb"
 docker run --rm -v "$ROOT/dist":/d debian:trixie-slim sh -c "

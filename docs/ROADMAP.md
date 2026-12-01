@@ -24,7 +24,7 @@ wording. See [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) for the icon table, the ru
 - Renamed controls in sentence case. Help, the Help pictures and the README pictures are updated to match.
 - `test_contrast.py` checks icons for WCAG's 3:1 contrast.
 
-## 1.2.0 (not released; shipped in 1.3.0)
+## 1.2.0 (not released; shipped in 1.3.2)
 
 - The idle screen can be a video as well as a picture.
 - Fixes: SSH at go-live, Performance history, Restart video, videos kept, burn-in tests that need a restart,
@@ -32,7 +32,7 @@ wording. See [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) for the icon table, the ru
 - The **Pictures** tab is now **Media**.
 - Rotated displays documented as not supported for now.
 
-## 1.3.0: full-screen Staff Display Tools and Setup (release planned 2026-11-30)
+## 1.3.0: full-screen Staff Display Tools and Setup (not released; shipped in 1.3.2)
 
 Includes 1.2.0. Evaluated on the VM; to be tested on one Pi before the others. The goal is an experience on rails: one thing on screen, one task at each
 step, no windows to juggle, and a clear switch from watching the video to working with the display. Standard
@@ -65,6 +65,28 @@ landscape only.
 
 - Check every screen at 1280×720, 1366×768, 1920×1200 and 3840×2160, with margins for a TV that crops its edges.
 - A real Pi, including Raspberry Pi Connect.
+
+## 1.3.2: self-healing settings and a burn-in that checks playback (in testing)
+
+A burn-in test of 1.1.0 could pass on temperature, memory and dropped frames with the video paused for days.
+1.3.2 makes the test check that the video was really playing, and adds the self-healing needed to keep it
+playing. Released after a 96-hour burn-in of 1.3.2 on real hardware. (1.3.1 was a test build; the weekly Pi
+restart joined it as 1.3.2.)
+
+**Built**
+
+- A Self-healing step in LOOP Setup and Settings: playback watchdog, VLC's keyboard and mouse pause turned off,
+  a daily VLC restart at a chosen time, and a weekly Pi restart on a chosen day and time.
+- A burn-in playback rule (share of time playing, longest stop), playing hours in the report, and a verdict saved
+  when the time is up.
+- Frames counted correctly across each loop of the video.
+- A No TV connected warning, and a package check that keeps an organization's profile.
+
+**To check in the burn-in**
+
+- The watchdog and the restarts on real hardware: VLC's memory and the Read-only layer stay low, and planned
+  restarts pass. A 96-hour test only includes a weekly restart if its day falls inside the test.
+- What paused the video in the first burn-in, if it happens again (the watchdog log says when).
 
 ## After 1.0
 

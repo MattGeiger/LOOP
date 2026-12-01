@@ -712,15 +712,18 @@ class SetupWindow(AdminWindow):
 
     # --- settings
     def settings_box(self, s):
-        g = Gtk.Grid(column_spacing=18, row_spacing=10)
+        g = Gtk.Grid(column_spacing=18, row_spacing=4)
         row = 0
 
         def add(text, widget, hint=None):
             nonlocal row
             g.attach(_label(text, "field", wrap=False), 0, row, 1, 1)
+            if hint:  # the unit right after its box, as in the paired rows
+                box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+                box.pack_start(widget, False, False, 0)
+                box.pack_start(_label(hint, "field", wrap=False), False, False, 0)
+                widget = box
             g.attach(widget, 1, row, 1, 1)
-            if hint:
-                g.attach(_label(hint, "hint", wrap=False), 2, row, 1, 1)
             row += 1
 
         hours = list(loop_state.TEST_HOURS)
@@ -739,26 +742,38 @@ class SetupWindow(AdminWindow):
             sp.set_value(value)
             sp.set_halign(Gtk.Align.START)
             return sp
+        def pair(first, middle, second, last):
+            box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            box.pack_start(first, False, False, 0)
+            box.pack_start(_label(middle, "field", wrap=False), False, False, 0)
+            box.pack_start(second, False, False, 0)
+            box.pack_start(_label(last, "field", wrap=False), False, False, 0)
+            return box
         self.w_temp = spin(60, 90, 1, 0, s["max_temp_c"])
         add("Fail if CPU or GPU reaches", self.w_temp, "°C")
         self.w_mem = spin(40, 95, 1, 0, s["max_mem_pct"])
         add("Fail if memory use reaches", self.w_mem, "%")
         self.w_drop = spin(0.0001, 1.0, 0.0001, 4, s["max_drop_pct"])
-        add("Fail if dropped frames reach", self.w_drop, "% of all frames")
+        self.w_play = spin(50, 100, 1, 0, s["min_play_pct"])
+        add("Fail if dropped frames reach", pair(self.w_drop, "% of all frames, or the video plays less than",
+                                                 self.w_play, "% of the time"))
+        self.w_stall = spin(1, 60, 1, 0, s["max_stall_min"])
+        add("Fail if the video stops for over", self.w_stall, "minutes")
         self.w_uptime = Gtk.CheckButton.new_with_label("Fail on any restart, power loss or video stop")
         self.w_uptime.set_active(s["require_uptime"])
         add("Uptime", self.w_uptime)
         self.w_ro = Gtk.RadioButton.new_with_label_from_widget(None, "Read-only Mode (recommended)")
         self.w_rw = Gtk.RadioButton.new_with_label_from_widget(self.w_ro, "Read/write Mode (not recommended)")
         (self.w_ro if s["read_only"] else self.w_rw).set_active(True)
-        mode_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
         mode_box.pack_start(self.w_ro, False, False, 0)
         mode_box.pack_start(self.w_rw, False, False, 0)
         add("Run the test in", mode_box)
         self.w_rw_warn = _label(RW_TEST_WARNING, "danger")
         g.attach(self.w_rw_warn, 0, row, 3, 1)
         self.w_rw.connect("toggled", lambda *_: self.w_rw_warn.set_visible(self.w_rw.get_active()))
-        for w in (self.w_hours, self.w_temp, self.w_mem, self.w_drop, self.w_uptime, self.w_ro, self.w_rw):
+        for w in (self.w_hours, self.w_temp, self.w_mem, self.w_drop, self.w_play, self.w_stall, self.w_uptime,
+                  self.w_ro, self.w_rw):
             w.set_sensitive(self.unlocked)
         return g
 
@@ -766,6 +781,7 @@ class SetupWindow(AdminWindow):
         return {"hours": loop_state.TEST_HOURS[int(round(self.w_hours.get_value()))],
                 "max_temp_c": float(self.w_temp.get_value()), "max_mem_pct": float(self.w_mem.get_value()),
                 "max_drop_pct": round(float(self.w_drop.get_value()), 4),
+                "min_play_pct": float(self.w_play.get_value()), "max_stall_min": float(self.w_stall.get_value()),
                 "require_uptime": self.w_uptime.get_active(), "read_only": self.w_ro.get_active()}
 
     def no_drive_page(self):

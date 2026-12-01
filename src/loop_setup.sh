@@ -158,4 +158,22 @@ echo "$USER_NAME" > "$STATE/display-user"
 UID_="$(id -u "$USER_NAME")"
 runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="/run/user/$UID_" HOME="$(getent passwd "$USER_NAME" | cut -d: -f6)" \
   bash "$LIB/loop-user-setup" | sed 's/^loop-user-setup: /loop-setup:   /'
+
+# 9. Weekly Pi restart (Settings, Self-healing): a systemd timer that runs the root helper's planned-restart.
+UNIT=/etc/systemd/system/loop-pi-restart
+CAL="$(P pi-restart)"
+if [ -n "$CAL" ]; then
+  printf '[Unit]\nDescription=LOOP weekly Pi restart (Settings, Self-healing)\n\n[Service]\nType=oneshot\nExecStart=%s\nTimeoutStartSec=75min\n' \
+    "/usr/libexec/loop/loop-maintenance-root planned-restart" > "$UNIT.service"
+  printf '[Unit]\nDescription=LOOP weekly Pi restart (Settings, Self-healing)\n\n[Timer]\nOnCalendar=%s\nAccuracySec=1min\n\n[Install]\nWantedBy=timers.target\n' \
+    "$CAL" > "$UNIT.timer"
+  systemctl daemon-reload
+  systemctl enable --now loop-pi-restart.timer >/dev/null 2>&1 || true
+  say "weekly Pi restart: $CAL"
+else
+  systemctl disable --now loop-pi-restart.timer >/dev/null 2>&1 || true
+  rm -f "$UNIT.service" "$UNIT.timer"
+  systemctl daemon-reload
+  say "weekly Pi restart: off"
+fi
 say "done. Staff Display Tools: double-click the video, then the Staff Tools icon on the taskbar."

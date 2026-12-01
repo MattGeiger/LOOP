@@ -172,6 +172,51 @@ def display(hostname=None):
     return d
 
 
+SELF_HEALING = {          # site.json displays.<host>.self_healing; every display starts with all three on
+    "watchdog": True,      # play the video again if it stops or freezes; restart VLC if that doesn't help
+    "lock_keys": True,     # VLC's own keys and fullscreen controls can't pause, stop or quit the video
+    "daily_restart": True,  # restart VLC once a day, at restart_at (local time, 24-hour HH:MM)
+    "restart_at": "03:00",
+    "pi_restart": True,    # restart the whole Pi once a week (a systemd timer loop-setup installs; root)
+    "pi_restart_day": "sun",
+    "pi_restart_at": "03:30",
+}
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def self_healing(hostname=None):
+    """This display's self-healing settings, with the defaults filled in."""
+    d = dict(SELF_HEALING)
+    got = display(hostname).get("self_healing")
+    if isinstance(got, dict):
+        for k, default in SELF_HEALING.items():
+            if isinstance(got.get(k), type(default)):
+                d[k] = got[k]
+    for k in ("restart_at", "pi_restart_at"):
+        if not valid_time(d[k]):
+            d[k] = SELF_HEALING[k]
+    if d["pi_restart_day"] not in WEEKDAYS:
+        d["pi_restart_day"] = SELF_HEALING["pi_restart_day"]
+    return d
+
+
+def pi_restart_calendar(hostname=None):
+    """The weekly Pi restart as a systemd OnCalendar value ("Sun *-*-* 03:30:00"), or "" when it is off."""
+    h = self_healing(hostname)
+    if not h["pi_restart"]:
+        return ""
+    return f"{h['pi_restart_day'].capitalize()} *-*-* {h['pi_restart_at']}:00"
+
+
+def valid_time(v):
+    """True for a 24-hour "HH:MM"."""
+    try:
+        h, m = v.split(":")
+        return len(h) == 2 and len(m) == 2 and 0 <= int(h) <= 23 and 0 <= int(m) <= 59
+    except (AttributeError, ValueError):
+        return False
+
+
 def idle_source(rotate):
     """The picture or video to make this display's idle video from: portrait art for a display turned 90 or 270
     degrees (when there is some), otherwise the landscape art. A file given to loop-setup (in
@@ -286,6 +331,8 @@ if __name__ == "__main__":
         print(asset(sys.argv[2]) or "")
     elif len(sys.argv) >= 2 and sys.argv[1] == "rotate":
         print(display(sys.argv[2] if len(sys.argv) > 2 else None)["rotate"])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "pi-restart":
+        print(pi_restart_calendar())
     elif len(sys.argv) >= 2 and sys.argv[1] == "orientation":
         print(display(sys.argv[2] if len(sys.argv) > 2 else None)["orientation"])
     else:

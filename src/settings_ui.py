@@ -4,8 +4,8 @@
 """The setup wizard and the Settings window: one set of forms for LOOP's settings (loop_settings.FIELDS).
 
 SetupWizard (the `loop-setup-wizard` command; opens by itself at the first login after LOOP is installed, until a
-display is set up) walks through Start, Organization, Video library, This display, Media, Colors and Review,
-then saves. SettingsWindow (Staff Display Tools > Settings) shows the same pages for changes after setup.
+display is set up) walks through Start, Organization, Video library, This display, Media, Colors, Self-healing and
+Review, then saves. SettingsWindow (Staff Display Tools > Settings) shows the same pages for changes after setup.
 
 Saving writes profile.json, site.json and any new pictures to a private folder, and the privileged helper
 (`loop-maintenance-root settings`, behind the administrator password) checks them and runs loop-setup. Like
@@ -48,6 +48,10 @@ label.field-help { font-size: 11pt; color: @text_muted@; }
 label.field-error { font-size: 11pt; color: @danger@; }
 label.field-file { font-size: 11pt; color: @text_soft@; }
 button.choose { min-height: 24px; min-width: 24px; }  /* WCAG 2.2 target size */
+combobox button {  /* Restart time: like the text boxes */
+  font-size: 12pt; min-height: 24px; padding: 2px 10px; background-color: @surface@; background-image: none;
+  color: @text@; border: 1px solid alpha(@border@, 0.85); border-radius: 10px; box-shadow: none;
+}
 button.choose {
   background-image: linear-gradient(to top, @card_bottom@, @surface@); border: 1px solid alpha(@border@, 0.85);
   border-radius: 999px; padding: 4px 14px; box-shadow: none; text-shadow: none;
@@ -75,8 +79,9 @@ WIZARD_LOCK = "loop-setup-wizard.pid"  # in the runtime folder while the wizard 
 SETTINGS_PAGES = [("start", "Start", "Keep this display's current settings, or start again from a standard set. A "
                                      "standard set replaces the organization details, names and colors; Save settings "
                                      "on the following pages applies it.")] + S.PAGES
-WIZARD_STEPS = ["Start", "Organization", "Video library", "This display", "Media", "Colors", "Review"]
-PAGE_OF_STEP = {1: "organization", 2: "library", 3: "display", 4: "pictures", 5: "colors"}
+PAGE_OF_STEP = {i + 1: page for i, (page, _t, _i) in enumerate(S.PAGES)}  # step 0 is Start
+WIZARD_STEPS = ["Start"] + [title for _p, title, _i in S.PAGES] + ["Review"]
+REVIEW = len(WIZARD_STEPS) - 1  # the last step; "done" is the one after it
 CURRENT = "current"  # the Start choice that keeps what the display has now
 PROFILE_NOTES = {"default": "LOOP's own look (Temple Consulting). Change the pictures and colors to your own.",
                  CURRENT: "Keep what this display has now."}
@@ -126,21 +131,36 @@ class Form(Gtk.Box):
     def __init__(self, window, page, values, files):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.window, self.page_id, self.values, self.files = window, page, values, files
-        self.read_fns, self.error_labels = {}, {}
+        self.read_fns, self.error_labels, self.names, self.widgets = {}, {}, {}, {}
         self.color_entries, self.fix_buttons, self.suggestions = {}, {}, {}
         grid = Gtk.Grid(column_spacing=18, row_spacing=6)
         self.pack_start(grid, False, False, 0)
         row = 0
+        stacked = page == "healing"  # option text on its own line; the switch below it, its description beside it
         for key, pg, kind, label, help_, _where, opt in S.FIELDS:
             if pg != page:
                 continue
-            name = _label(label, "field-label", wrap=False, weight="semibold", xalign=1.0)
+            if stacked:
+                if opt.get("beside"):
+                    continue  # drawn on its switch's line
+                self._stacked_row(grid, row, key, kind, label, help_, opt)
+                row += 1
+                continue
+            if kind == "toggle":  # a control: icon plus text (design language)
+                name = ui_icons.IconLabel(label, "field-label", icon=ui_icons.ICONS[label],
+                                          markup=_bold(label, "semibold"))
+                name.set_halign(Gtk.Align.END)
+            else:
+                name = _label(label, "field-label", wrap=False, weight="semibold", xalign=1.0)
             name.set_valign(Gtk.Align.START)
             name.set_margin_top(4)
+            self.names[key] = name
             grid.attach(name, 0, row, 1, 1)
             col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
             col.set_hexpand(True)
-            col.pack_start(self._widget(key, kind, opt), False, False, 0)
+            widget = self._widget(key, kind, opt)
+            self.widgets[key] = widget
+            col.pack_start(widget, False, False, 0)
             if help_:
                 h = _label(help_, "field-help")
                 h.set_max_width_chars(46 if page == "colors" else 70)  # colors: beside the preview
@@ -152,6 +172,49 @@ class Form(Gtk.Box):
             self.error_labels[key] = err
             grid.attach(col, 1, row, 1, 1)
             row += 1
+        for key, *_rest, opt in S.FIELDS:  # a setting that only matters while another is on
+            if key in self.widgets and opt.get("needs") in self.widgets:
+                switch = self.widgets[opt["needs"]]
+                follow = (lambda *_a, k=key, sw=switch: [w.set_sensitive(sw.get_active())
+                                                         for w in (self.widgets[k], self.names[k])])
+                switch.connect("notify::active", follow)
+                follow()
+
+    def _stacked_row(self, grid, row, key, kind, label, help_, opt):
+        """One option, left-aligned: its icon and text, then its switch (or list) with the description to the right."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.set_margin_bottom(14)
+        if kind == "toggle":  # a control: icon plus text (design language)
+            name = ui_icons.IconLabel(label, "field-label", icon=ui_icons.ICONS[label], markup=_bold(label, "semibold"))
+        else:
+            name = _label(label, "field-label", wrap=False, weight="semibold")
+        name.set_halign(Gtk.Align.START)
+        self.names[key] = name
+        box.pack_start(name, False, False, 0)
+        line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        widget = self._widget(key, kind, opt)
+        widget.set_valign(Gtk.Align.START)
+        self.widgets[key] = widget
+        line.pack_start(widget, False, False, 0)
+        for k, _pg, kd, lb, _h, _w, o in S.FIELDS:  # a day or time that belongs to this switch, beside it
+            if o.get("beside") == key:
+                w = self._widget(k, kd, o)
+                w.set_valign(Gtk.Align.START)
+                w.set_tooltip_text(lb)
+                self.widgets[k] = self.names[k] = w
+                line.pack_start(w, False, False, 0)
+        if help_:
+            h = _label(help_, "field-help")
+            h.set_max_width_chars(70)
+            h.set_valign(Gtk.Align.START)
+            line.pack_start(h, False, False, 0)
+        box.pack_start(line, False, False, 0)
+        err = _label("", "field-error", weight="semibold")
+        err.set_max_width_chars(80)
+        err.set_no_show_all(True)
+        box.pack_start(err, False, False, 0)
+        self.error_labels[key] = err
+        grid.attach(box, 0, row, 1, 1)
 
     def _widget(self, key, kind, opt):
         val = self.values.get(key)
@@ -182,6 +245,24 @@ class Form(Gtk.Box):
                 box.pack_start(rb, False, False, 0)
             self.read_fns[key] = lambda: next((d for d, b in buttons.items() if b.get_active()), 0)
             return box
+        if kind == "toggle":
+            sw = Gtk.Switch()
+            sw.set_active(bool(val))
+            sw.set_halign(Gtk.Align.START)
+            sw.set_valign(Gtk.Align.START)
+            sw.connect("notify::active", lambda *_a, k=key: self.clear_error(k))
+            self.read_fns[key] = sw.get_active
+            return sw
+        if kind in ("time", "day"):
+            combo = Gtk.ComboBoxText()
+            choices = S.DAY_CHOICES if kind == "day" else [(t, S.time_label(t)) for t in S.RESTART_TIMES]
+            for v, text in choices:
+                combo.append(v, text)
+            combo.set_active_id(val if val in dict(choices) else choices[0][0])
+            combo.set_halign(Gtk.Align.START)
+            combo.connect("changed", lambda *_a, k=key: self.clear_error(k))
+            self.read_fns[key] = combo.get_active_id
+            return combo
         if kind == "color":
             box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             entry = Gtk.Entry()
@@ -704,6 +785,12 @@ class SettingsBase(staff_admin.AdminWindow):
                 val = os.path.basename(self.files[key]) if self.files.get(key) else "(unchanged)"
             elif kind == "rotate":
                 val = dict(S.ROTATE_CHOICES).get(self.values.get(key), "?")
+            elif kind == "toggle":
+                val = "On" if self.values.get(key) else "Off"
+            elif kind == "time":
+                val = S.time_label(self.values.get(key) or "03:00")
+            elif kind == "day":
+                val = dict(S.DAY_CHOICES).get(self.values.get(key), "?")
             else:
                 val = self.values.get(key)
                 val = "(none)" if val in (None, "") else str(val)
@@ -830,10 +917,10 @@ class SetupWizard(SettingsBase):
 
     def show_step(self):
         self.reached = max(self.reached, self.step)
-        self.form = None if self.step in (0, 6) else self.form
+        self.form = None if self.step in (0, REVIEW) else self.form
         if self.step == 0:
             return self.p_start()
-        if self.step == 6:
+        if self.step == REVIEW:
             return self.p_review()
         page = PAGE_OF_STEP[self.step]
         title, intro = next((t, i) for p, t, i in S.PAGES if p == page)
@@ -897,7 +984,7 @@ class SetupWizard(SettingsBase):
         self.page("Review and save", "Check your settings, then save. Saving asks for the administrator password, "
                   "then sets up the display (about a minute; making the idle video takes the longest, and a long "
                   "idle video of your own takes several minutes).",
-                  WIZARD_STEPS, 6, extra=panel, warn=self.warnings(),
+                  WIZARD_STEPS, REVIEW, extra=panel, warn=self.warnings(),
                   danger=("Read-only Mode is on, so settings can't be saved. Turn it off first (Staff Display "
                           "Tools > Update Software)." if rw else None),
                   buttons=[("Save and set up", lambda: self.save(self.p_done), "primary", "Setting up…")])
@@ -909,7 +996,7 @@ class SetupWizard(SettingsBase):
                   "Use Get a new video in Staff Display Tools to add the first video from your library. "
                   "Next, open Setup & Burn-in and start the burn-in test: it switches the display to Read-only "
                   "Mode, which protects the SD card, and going live keeps it there.",
-                  WIZARD_STEPS, 7, buttons=[("Close", self.destroy, "primary", "")])
+                  WIZARD_STEPS, REVIEW + 1, buttons=[("Close", self.destroy, "primary", "")])
 
 
 # ================================================================ Settings (in Staff Display Tools)
@@ -951,14 +1038,22 @@ class SettingsWindow(SettingsBase):
         self.set_arrows(shown=False)
 
     def update_save(self):
-        """Save settings stays muted until something has changed."""
+        """Save settings stays muted until something has changed; the way out says "Quit without saving" only
+        while there is something to lose, and "Quit settings" otherwise (on opening, and after saving)."""
         if self.token < 0:  # closed
             return False
         if not self.busy:
             changed = self.dirty()
+            quit_text = "Quit without saving" if changed else "Quit settings"
             for b in self.foot.get_children():
-                if getattr(b, "orig_text", "") == "Save settings":
+                text_ = getattr(b, "orig_text", "")
+                if text_ == "Save settings":
                     b.set_sensitive(changed)
+                elif text_ in ("Quit without saving", "Quit settings") and text_ != quit_text:
+                    b.remove(b.get_child())
+                    b.add(ui_icons.IconLabel(quit_text, markup=_bold(quit_text)))
+                    b.orig_text = quit_text
+                    b.show_all()
         return True
 
     def unbusy(self, message):

@@ -16,6 +16,9 @@
 #                    off on the card underneath (overlayroot-chroot), or the restart would bring it back
 #   ssh-on           enable and start SSH (raspi-config do_ssh 0)
 #   reboot           restart now
+#   planned-restart  the weekly Pi restart (Settings, Self-healing; run by the loop-pi-restart timer, not by people):
+#                    waits up to an hour while someone is working on the display or an update is under way,
+#                    announces itself on the data drive so a burn-in test counts it as planned, then restarts
 #   settings DIR [DRIVE]  apply settings from the setup wizard or Settings: DIR (the caller's own folder under
 #                    ~/.cache, on disk so an idle video fits) holds profile.json, site.json and optional pictures
 #                    and idle videos; DRIVE (a whole USB
@@ -147,6 +150,26 @@ case "${1:-}" in
   reboot)
     sync
     systemctl reboot ;;
+  planned-restart)
+    data="$(python3 /usr/lib/loop/loop_profile.py get system.data_mount)"; data="${data:-/mnt/loopdata}"
+    note() { echo "$(date +%Y-%m-%dT%H:%M:%S) $*" | tee -a "$data/logs/player.log"; }
+    for minute in $(seq 0 60); do
+      busy=""
+      if pgrep -f "staff_tools.py|settings_ui.py" >/dev/null; then busy="someone is working on the display"; fi
+      stage="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("stage") or "")' \
+        "$data/state/maintenance.json" 2>/dev/null || true)"
+      if [ -n "$stage" ]; then busy="a software update is under way"; fi
+      if pgrep -x "apt-get|dpkg|apt" >/dev/null; then busy="software is being installed"; fi
+      [ -z "$busy" ] && break
+      if [ "$minute" = 60 ]; then note "weekly Pi restart skipped this week: $busy"; exit 0; fi
+      [ "$minute" = 0 ] && note "weekly Pi restart waiting: $busy"
+      sleep 60
+    done
+    printf '{"at": "%s", "boot": "%s"}\n' "$(date +%Y-%m-%dT%H:%M:%S)" "$(cat /proc/sys/kernel/random/boot_id)" \
+      > "$data/state/planned-restart.json"
+    note "weekly Pi restart (Settings, Self-healing)"
+    sync
+    systemctl reboot ;;
   settings)
     require_rw
     src="${2:-}"; drive="${3:-}"
@@ -177,5 +200,5 @@ case "${1:-}" in
     loop-setup "${args[@]}"
     echo "== Settings saved." ;;
   *)
-    echo "Usage: loop-maintenance-root selftest|ro-off|ro-on|check|update GROUP...|repair|ssh-off|ssh-on|reboot|settings DIR [DRIVE]" >&2; exit 2 ;;
+    echo "Usage: loop-maintenance-root selftest|ro-off|ro-on|check|update GROUP...|repair|ssh-off|ssh-on|reboot|planned-restart|settings DIR [DRIVE]" >&2; exit 2 ;;
 esac

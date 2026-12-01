@@ -62,6 +62,8 @@ ICONS = {
     "This display": "monitor",
     "Media": "image-plus",
     "Colors": "palette",
+    "Self-healing": "heart-pulse",
+    "No TV connected": "monitor-x",
     "Review": "circle-dashed-check",
     # LOOP Setup and Settings controls
     "Open LOOP Setup (step by step)": "circle-fading-play",
@@ -69,6 +71,10 @@ ICONS = {
     "Use readable": "contrast",
     "Choose a picture": "image-plus",
     "Choose a picture or video": "image-plus",
+    "Playback watchdog": "heart-pulse",
+    "Turn off VLC's keyboard and mouse pause": "keyboard-off",
+    "Daily VLC restart": "timer-reset",
+    "Weekly Pi restart": "power",
     "Save settings": "save",
     "Save and set up": "save",
     # Update Software steps
@@ -95,6 +101,7 @@ ICONS = {
     "Cancel": "x",
     "Cancel and set Read-only Mode": "refresh-cw-off",
     "Quit without saving": "save-off",
+    "Quit settings": "x",
     "Search help": "search",
     "Clear search": "x",
     "Return to Staff Display Tools": "arrow-left",

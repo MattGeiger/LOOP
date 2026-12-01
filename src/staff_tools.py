@@ -292,6 +292,9 @@ def version_link(window, on_click):
     return b
 
 
+NO_TV = "No TV connected. Check that the TV is on and its HDMI cable is plugged in."
+
+
 class Card(Gtk.Button):
     """A rounded gradient card button with a title and a one-line description."""
 
@@ -397,7 +400,10 @@ class StaffTools(Gtk.Window):
             w.set_ellipsize(Pango.EllipsizeMode.END)
             w.connect("notify::label", lambda lb, _p: lb.set_tooltip_text(lb.get_text() or None))
         self.warn = label("", "warn", wrap=True)
-        for w in (self.now, self.next, self.warn):
+        self.tv_warn = ui_icons.IconLabel(NO_TV, "warn", icon=ui_icons.ICONS["No TV connected"], wrap=True)
+        self.tv_warn.set_halign(Gtk.Align.START)
+        self.tv_warn.set_no_show_all(True)
+        for w in (self.now, self.next, self.warn, self.tv_warn):
             w.set_margin_top(3)
             middle.pack_start(w, False, False, 0)
         middle.pack_start(self._spacer(10), False, False, 0)
@@ -664,6 +670,11 @@ class StaffTools(Gtk.Window):
         self.refresh_banner()
         for w in (self.next, self.warn):
             w.set_visible(bool(w.get_text()))
+        no_tv = loop_state.tv_connected() is False
+        if no_tv != self.tv_warn.get_visible():
+            self.tv_warn.set_visible(no_tv)
+            if no_tv:
+                self.tv_warn.show_all()
         self.update_idle_card()
         return True
 
@@ -849,7 +860,7 @@ def status_text():
     return "\n".join(lines)
 
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.2"
 
 
 def about_info():

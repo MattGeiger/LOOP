@@ -83,6 +83,16 @@ SWITCH_AFTER = 2  # crashes before trying the other way of drawing (Wayland or X
 PAUSE_MAX_S = 10  # a pause with Staff Display Tools closed lasts at most this long
 HOLD_MAX_S = 5 * 60  # longest an unfinished update keeps the video off with nobody there
 DRAWING_PACKAGES = ("vlc-plugin-base", "libgl1-mesa-dri", "labwc")
+WATCH_S = 30      # watchdog: a video stopped, or showing no new frames, this long is played again ...
+RESTART_AFTER_S = 60  # ... and if it still isn't playing this long, or VLC stops answering, VLC is restarted
+DAILY_WINDOW_S = 30 * 60  # the daily restart happens within this long after its time (if nobody is working)
+PLANNED_RESTART = os.path.join(RUNTIME, "loop-planned-restart")  # the burn-in recorder reads this
+DAILY_DONE = os.path.join(RUNTIME, "loop-daily-restart")  # the date of today's daily restart
+# Turn off VLC's own ways to pause, stop or quit the video: its keys (empty = no key), the mouse wheel and the
+# fullscreen control bar. Double-click still leaves fullscreen (VLC's mouse handling stays on).
+LOCK_ARGS = [f"--key-{k}=" for k in ("play-pause", "pause", "play", "stop", "quit", "next", "prev", "faster",
+                                     "slower", "frame-next")] + [
+    "--hotkeys-y-wheel-mode=-1", "--hotkeys-x-wheel-mode=-1", "--no-qt-fs-controller"]
 MIN_AGE = 10      # a file must be unmodified this long before it is considered finished
 
 
@@ -404,6 +414,88 @@ def vlc_env(x11):
     return env, vlc_only
 
 
+def healing():
+    """This display's self-healing settings (Settings, Self-healing)."""
+    if loop_profile:
+        try:
+            return loop_profile.self_healing()
+        except Exception:
+            pass
+    return {"watchdog": True, "lock_keys": True, "daily_restart": True, "restart_at": "03:00"}
+
+
+def daily_restart_due(heal, now, ran_s):
+    """True once a day, within DAILY_WINDOW_S after the chosen time, and not in the player's first 10 minutes."""
+    if not heal.get("daily_restart") or ran_s < 600:
+        return False
+    try:
+        h, m = (int(x) for x in heal["restart_at"].split(":"))
+    except (KeyError, ValueError):
+        return False
+    at = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    if not 0 <= (now - at).total_seconds() < DAILY_WINDOW_S:
+        return False
+    try:
+        with open(DAILY_DONE) as f:
+            return f.read().strip() != now.date().isoformat()
+    except OSError:
+        return True
+
+
+RESTARTING = []  # set when this player stops VLC itself, so VLC's clean exit isn't taken for someone closing it
+
+
+def stop_vlc(proc, why, planned=False):
+    """Restart the video player: stop VLC; this player exits and starts it again (systemd, in a few seconds)."""
+    log(why)
+    RESTARTING.append(why)
+    if planned:
+        try:
+            with open(PLANNED_RESTART, "w") as f:
+                f.write(datetime.now().isoformat(timespec="seconds"))
+        except OSError:
+            pass
+    proc.terminate()
+    try:
+        proc.wait(10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
+class Watchdog:
+    """Playback watchdog: a video that is stopped, or shows no new frames, for WATCH_S is played again; if that
+    doesn't help within RESTART_AFTER_S, or VLC stops answering for that long, VLC is restarted."""
+
+    def __init__(self):
+        self.stuck_since = self.silent_since = self.shown = None
+        self.nudged = False
+
+    def check(self, st, now, allowed):
+        """st: VLC's status (None if it didn't answer). Returns "nudge", "restart" or None."""
+        if st is None:
+            if self.silent_since is None:
+                self.silent_since = now
+            return "restart" if allowed and now - self.silent_since > RESTART_AFTER_S else None
+        self.silent_since = None
+        state = st.get("state")
+        shown = (st.get("stats") or {}).get("displayedpictures")
+        moving = state == "playing" and shown is not None and shown != self.shown
+        self.shown = shown
+        if not allowed or moving or state not in ("playing", "stopped"):
+            self.stuck_since, self.nudged = None, False
+            return None
+        if self.stuck_since is None:
+            self.stuck_since = now
+        stuck = now - self.stuck_since
+        if stuck > RESTART_AFTER_S:
+            return "restart"
+        if stuck > WATCH_S and not self.nudged:
+            self.nudged = True
+            return "nudge"
+        return None
+
+
 def clear_old_idle_switch(flag):
     """Show idle screen lasts until Resume video or a restart: after a restart the chosen video plays again, and the
     idle screen is only the fallback. The switch records the boot it was set in."""
@@ -519,10 +611,12 @@ def main():
         media, source = CFG["idle_image"], "idle (software update)"
     log(f"playing {os.path.basename(media)} ({source})")
 
+    heal = healing()
     x11 = use_x11()
     env, player_env = vlc_env(x11)
     proc = subprocess.Popen([
-        "/usr/bin/vlc", *([] if staff_tools_open() else ["--fullscreen"]), "--loop", "--no-video-title-show",
+        "/usr/bin/vlc", *([] if staff_tools_open() else ["--fullscreen"]), *(LOCK_ARGS if heal["lock_keys"] else []),
+        "--loop", "--no-video-title-show",
         "--qt-continue=0", "--no-qt-privacy-ask", "--image-duration=-1",
         "--image-fps=1",  # the still idle image is redrawn once a second, not 10x (cuts CPU/heat)
         "--extraintf=http", "--http-host=127.0.0.1", "--http-port=8080",
@@ -538,6 +632,7 @@ def main():
     update_shown = remembered = released = False
     held_since = paused_since = None
     paused_for_staff = False
+    watchdog = Watchdog()
 
     while proc.poll() is None:
         time.sleep(POLL)
@@ -577,7 +672,11 @@ def main():
         try:
             items = playlist()
         except Exception:
-            continue  # VLC still starting or briefly busy
+            # VLC still starting or briefly busy; the watchdog restarts it if it stays silent
+            if heal["watchdog"] and ran > EARLY_S and \
+                    watchdog.check(None, time.monotonic(), not staff_busy()) == "restart":
+                stop_vlc(proc, f"the video player stopped answering for {RESTART_AFTER_S} seconds: restarting it")
+            continue
         current = next((p for _, p, cur in items if cur), None)
         paths = [p for _, p, _ in items]
 
@@ -611,6 +710,36 @@ def main():
                 paused_since = None
         except Exception:
             pass
+
+        # Playback watchdog (Self-healing): a stopped or frozen video plays again; if it won't, VLC restarts.
+        # Never while Staff Display Tools has the video paused, and only for a video (a still picture has no frames).
+        if heal["watchdog"] and current and current.lower().endswith(VIDEO_EXT):
+            try:
+                st = vlc("status.json")
+            except Exception:
+                st = None
+            act = watchdog.check(st, time.monotonic(), not paused_for_staff and ran > EARLY_S)
+            if act == "nudge":
+                try:
+                    what = "stopped" if (st or {}).get("state") == "stopped" else "froze"
+                    vlc("status.json", command="pl_play" if what == "stopped" else "pl_forceresume")
+                    if what == "froze":
+                        vlc("status.json", command="seek", val=str(int((st or {}).get("time") or 0)))
+                    log(f"the video {what} for {WATCH_S} seconds: playing it again")
+                except Exception:
+                    pass
+            elif act == "restart":
+                stop_vlc(proc, f"the video still wasn't playing after {RESTART_AFTER_S} seconds: restarting VLC")
+                continue
+        # Daily VLC restart (Self-healing), at the chosen time, when nobody is working on the display.
+        if daily_restart_due(heal, datetime.now(), ran) and not staff_busy() and not held:
+            try:
+                with open(DAILY_DONE, "w") as f:
+                    f.write(datetime.now().date().isoformat())
+            except OSError:
+                pass
+            stop_vlc(proc, "daily restart of the video player (Settings, Self-healing)", planned=True)
+            continue
 
         # If someone leaves fullscreen (double-click, Esc), go back after 2 minutes, but not
         # while staff are working (Staff Tools or the browser open).
@@ -671,7 +800,7 @@ def main():
 
     log(f"VLC exited with code {proc.returncode}")
     note_vlc_exit(proc.returncode, time.monotonic() - started_at)
-    if proc.returncode == 0:  # closed on purpose (its window or Quit), not a crash
+    if proc.returncode == 0 and not RESTARTING:  # closed on purpose (its window or Quit), not a crash
         log(f"VLC was closed; the video comes back in {CLOSED_WAIT_S} seconds")
         time.sleep(CLOSED_WAIT_S)
     sys.exit(0)

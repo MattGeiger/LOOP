@@ -36,6 +36,8 @@ DEFAULT_SETTINGS = {
     "max_temp_c": 80.0,      # CPU and GPU must stay strictly below
     "max_mem_pct": 80.0,     # memory in use must stay strictly below
     "max_drop_pct": 0.001,   # dropped / (shown + dropped) must stay strictly below
+    "min_play_pct": 95.0,    # the chosen video must be playing (new frames shown) at least this share of the time
+    "max_stall_min": 2.0,    # and never stop showing new frames for longer than this
     "require_uptime": True,  # no reboots, power cycles, video restarts or logging gaps
     "read_only": True,       # run the test in Read-only Mode (recommended)
 }
@@ -112,6 +114,25 @@ def ro_now():
         return out.strip() == "overlay"
     except OSError:
         return False
+
+
+def tv_connected(drm="/sys/class/drm"):
+    """True if a TV is detected on an HDMI port, False if every HDMI port reports none, None if this machine has no
+    HDMI ports to ask (a VM or a test machine)."""
+    try:
+        ports = [n for n in os.listdir(drm) if "-HDMI-" in n]
+    except OSError:
+        return None
+    states = []
+    for n in ports:
+        try:
+            with open(os.path.join(drm, n, "status")) as f:
+                states.append(f.read().strip())
+        except OSError:
+            pass
+    if not states:
+        return None
+    return "connected" in states
 
 
 def data_kept():

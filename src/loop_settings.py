@@ -38,7 +38,19 @@ PAGES = [
     ("pictures", "Media", "The logo, the Staff Tools icon and the idle screen (a picture or a video). Leave one "
                              "unchanged to keep the current one."),
     ("colors", "Colors", "Every color is checked for readable contrast (WCAG 2.2) before it can be saved."),
+    ("healing", "Self-healing", "How this display puts its video right by itself, with nobody there. We recommend "
+                                "keeping all three on."),
 ]
+
+DAY_CHOICES = [("sun", "Sunday"), ("mon", "Monday"), ("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday"),
+               ("fri", "Friday"), ("sat", "Saturday")]
+# Daily VLC restart: a time every half hour, shown on the 12-hour clock (stored as 24-hour "HH:MM").
+RESTART_TIMES = [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 30)]
+
+
+def time_label(hhmm):
+    h, m = (int(x) for x in hhmm.split(":"))
+    return f"{(h % 12) or 12}:{m:02d} {'AM' if h < 12 else 'PM'}"
 
 ROTATE_CHOICES = [(0, "Landscape (normal)"), (90, "On its side, turned clockwise (top of the picture on the "
                                                     "right)"), (180, "Upside down"),
@@ -81,6 +93,25 @@ FIELDS = [
      "Staff Tools window, top left. Keep it dark.", "profile", {}),
     ("theme.bg_end", "colors", "color", "Background, bottom",
      "Bottom right; the window blends between the two.", "profile", {}),
+    ("healing.watchdog", "healing", "toggle", "Playback watchdog",
+     "Plays the video again if it stops or freezes for 30 seconds, and restarts VLC if that doesn't help.",
+     "display", {}),
+    ("healing.lock_keys", "healing", "toggle", "Turn off VLC's keyboard and mouse pause",
+     "VLC's own keys and controls can't pause or stop the video. Double-click still leaves fullscreen, the "
+     "way into Staff Display Tools.", "display", {}),
+    ("healing.daily_restart", "healing", "toggle", "Daily VLC restart",
+     "Restarts the video player every day at this time, which takes a few seconds and keeps its memory use low. "
+     "Choose a quiet time, such as when the store is closed.", "display", {}),
+    ("healing.restart_at", "healing", "time", "VLC restart time", "", "display",
+     {"needs": "healing.daily_restart", "beside": "healing.daily_restart"}),
+    ("healing.pi_restart", "healing", "toggle", "Weekly Pi restart",
+     "Restarts the whole Pi every week at this day and time, which takes about two minutes and clears what builds "
+     "up in Read-only Mode. It waits while someone is working on the display or an update is under way. Leave at "
+     "least half an hour after the daily VLC restart.", "display", {}),
+    ("healing.pi_restart_day", "healing", "day", "Pi restart day", "", "display",
+     {"needs": "healing.pi_restart", "beside": "healing.pi_restart"}),
+    ("healing.pi_restart_at", "healing", "time", "Pi restart time", "", "display",
+     {"needs": "healing.pi_restart", "beside": "healing.pi_restart"}),
     ("file.logo", "pictures", "image", "Header logo",
      "White or light logo on a transparent background, at least 720 pixels wide (PNG or SVG).", "file",
      {"name": "logo-white", "types": ("png", "svg")}),
@@ -342,10 +373,11 @@ def current(hostname=None):
     """What is set now, as a flat {key: value} dict (pictures are not included: they are files)."""
     host = hostname or socket.gethostname()
     cfg = loop_profile.load()
-    v = {k: _get(cfg, k) for k, *_ in FIELDS if not k.startswith(("display.", "file."))}
+    v = {k: _get(cfg, k) for k, *_ in FIELDS if not k.startswith(("display.", "file.", "healing."))}
     disp = loop_profile.display(host)
     v["display.label"] = disp.get("label", host)
     v["display.rotate"] = disp["rotate"]
+    v.update({f"healing.{k}": val for k, val in loop_profile.self_healing(host).items()})
     v["base"] = base_name()
     return v
 
@@ -389,6 +421,15 @@ def validate(values):
         elif kind == "color":
             if not is_color(val):
                 errors[key] = "Enter a color like #1a2b3c."
+        elif kind == "toggle":
+            if not isinstance(val, bool):
+                errors[key] = "Choose on or off."
+        elif kind == "time":
+            if val not in RESTART_TIMES:
+                errors[key] = "Choose a time from the list."
+        elif kind == "day":
+            if val not in dict(DAY_CHOICES):
+                errors[key] = "Choose a day from the list."
     for key in ("theme.bg_start", "theme.bg_end"):
         if key not in errors and is_color(values.get(key)) and \
                 not _background_ok(full_theme(dict(values, **{"theme.accent": None}))):
@@ -494,6 +535,8 @@ def build(values, existing_site=None, hostname=None):
     disp["label"] = (values.get("display.label") or host).strip()
     disp["rotate"] = int(values.get("display.rotate") or 0)
     disp["orientation"] = ROTATE_ORIENTATION[disp["rotate"]]
+    disp["self_healing"] = {k: values.get(f"healing.{k}", default)
+                            for k, default in loop_profile.SELF_HEALING.items()}
     site.setdefault("system", {})
     return profile, site
 
@@ -530,10 +573,12 @@ def check_dir(d):
     merged = base_config(profile.get("basedOn") or "default")
     loop_profile._merge(merged, profile)
     loop_profile._merge(merged, site)
-    values = {k: _get(merged, k) for k, *_ in FIELDS if not k.startswith(("display.", "file."))}
+    values = {k: _get(merged, k) for k, *_ in FIELDS if not k.startswith(("display.", "file.", "healing."))}
     disp = merged.get("displays", {}).get(socket.gethostname(), {})
     values.update({"display.label": disp.get("label", "display"), "display.rotate": disp.get("rotate", 0),
                    "base": profile.get("basedOn") or "default"})
+    healing = dict(loop_profile.SELF_HEALING, **(disp.get("self_healing") or {}))
+    values.update({f"healing.{k}": healing.get(k) for k in loop_profile.SELF_HEALING})
     for key, *_rest, opt in FIELDS:
         if key.startswith("file."):
             for ext in opt["types"]:

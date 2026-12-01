@@ -12,6 +12,7 @@ What to do about the most common display problems before you contact {{identity.
 
 ## Yellow Warnings
 
+- **“No TV connected”:** neither HDMI port detects a TV. Check that the TV is on and its HDMI cable is plugged in at both ends. Some TVs report this while they are in standby.
 - **“The USB video drive is not connected”:** the display plays its backup video. Do not unplug anything; contact {{identity.contact}}.
 - **“LOOP is in Read/write Mode”** (bottom left): the Raspberry Pi is not protected if the power goes out. Click the warning, then **Set Read-only Mode** (it needs the administrator password), or contact {{identity.contact}}.
 - **“Software update in progress”:** the display is being updated. The video comes back when the update is finished.

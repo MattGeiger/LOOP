@@ -83,7 +83,14 @@ FIELDS = [
     "displayed_delta", "lost_delta", "decoded_delta", "counter_reset",
     "displayed_total", "lost_total", "decoded_total",
     "interval_s",
+    # 1.3.2: what was playing (usb, backup or idle, from the player), a planned daily VLC restart under way
+    # (2 minutes from when the player announced it), a TV on HDMI
+    "source", "planned_restart", "tv",
+    # Read-only Mode keeps every change in a RAM layer until the next restart: how full it is (empty in Read/write)
+    "ro_layer_used_mb", "ro_layer_size_mb",
 ]
+PLANNED_RESTART = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
+                               "loop-planned-restart")
 
 
 def read(path):
@@ -119,6 +126,20 @@ def throttled():
 def arm_mhz():
     m = re.search(r"=(\d+)", vcgencmd("measure_clock", "arm"))
     return round(int(m.group(1)) / 1e6) if m else ""
+
+
+def ro_layer(mounts="/proc/mounts", root="/"):
+    """(used MB, size MB) of Read-only Mode's RAM layer (the root is an overlay), or ("", "") without one."""
+    try:
+        with open(mounts) as f:
+            overlay = any(p[1] == "/" and p[2] == "overlay" for p in (line.split() for line in f) if len(p) > 2)
+        if not overlay:
+            return "", ""
+        st = os.statvfs(root)
+        mb = st.f_frsize / 1048576
+        return round((st.f_blocks - st.f_bfree) * mb, 1), round(st.f_blocks * mb, 1)
+    except OSError:
+        return "", ""
 
 
 def meminfo():
@@ -184,8 +205,82 @@ def stream_fps(status):
     return ""
 
 
+def save_verdict_when_due():
+    """When a burn-in test's time is up, judge it and save the verdict, whether or not anyone is looking."""
+    t = loop_state.burnin()["test"]
+    if t.get("state") == "running" and t.get("ends") and datetime.now() >= datetime.fromisoformat(t["ends"]):
+        import burnin_eval
+        r = burnin_eval.current()
+        print(f"burn-in test finished: {r.get('verdict')}", flush=True)
+
+
+def loop_tail(prev_time, length, fps, dt):
+    """Frames shown after the previous sample until the video ended (estimated from its position and frame rate),
+    at most one sample's worth."""
+    try:
+        rest = max(0.0, float(length) - float(prev_time))
+        return int(round(min(rest, dt) * float(fps)))
+    except (TypeError, ValueError):
+        return 0
+
+
 def log_path():
     return os.path.join(LOG_DIR, f"burnin-{datetime.now():%Y-%m-%d}.csv")
+
+
+def upgrade_header(path):
+    """A day's file started by an older version has fewer columns: rewrite it once with today's columns (the new
+    ones empty), so every row of a file lines up with its header."""
+    try:
+        with open(path, newline="") as f:
+            header = next(csv.reader(f), None)
+            if header == FIELDS or header is None:
+                return
+            rows = list(csv.DictReader(f, fieldnames=header))
+    except OSError:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, path)
+
+
+def player_source(state_dir):
+    """What the player says is playing: usb, backup or idle (its status.json)."""
+    try:
+        with open(os.path.join(state_dir, "status.json")) as f:
+            return json.load(f).get("source") or ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def planned_restart(now_s, state_dir=None, uptime_s=None):
+    """True while a planned restart is under way: the player's daily VLC restart (announced in the last two
+    minutes), or the weekly Pi restart, announced on the data drive by the root helper just before it restarts:
+    from then until five minutes after the Pi is back (by its uptime; the clock may not be set yet)."""
+    try:
+        if now_s - os.path.getmtime(PLANNED_RESTART) < 120:
+            return True
+    except OSError:
+        pass
+    state_dir = state_dir or (loop_state.STATE if loop_state else None)
+    if not state_dir:
+        return False
+    try:
+        with open(os.path.join(state_dir, "planned-restart.json")) as f:
+            d = json.load(f)
+        at = datetime.fromisoformat(d["at"]).timestamp()
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            boot = f.read().strip()
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    if d.get("boot") == boot:                      # announced in this boot: the restart is about to happen
+        return 0 <= now_s - at < 300
+    if uptime_s is None:
+        uptime_s = float((read("/proc/uptime") or "0").split()[0])
+    return uptime_s < 300 and abs(now_s - at) < 3600  # the boot after it (the clock may be a little off)
 
 
 def write_row(row):
@@ -193,6 +288,9 @@ def write_row(row):
     new = not os.path.exists(path)
     if new:
         prune_old_logs()  # a new day started: drop files beyond the black-box window
+    elif not getattr(write_row, "checked", None) == path:
+        upgrade_header(path)
+        write_row.checked = path
     with open(path, "a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         if new:
@@ -219,6 +317,7 @@ def main():
     prev = {"displayedpictures": None, "lostpictures": None, "decodedvideo": None}
     totals = {"displayedpictures": 0, "lostpictures": 0, "decodedvideo": 0}
     last_pid = None
+    prev_time = None
     last_t = time.monotonic()
     ticks = 0
     print(f"burnin_logger: interval={INTERVAL}s logdir={LOG_DIR} keep_hours={keep_hours():g}", flush=True)
@@ -247,6 +346,7 @@ def main():
         row["arm_mhz"] = arm_mhz()
         row["load1"] = (read("/proc/loadavg") or "").split(" ")[0]
         row.update(meminfo())
+        row["ro_layer_used_mb"], row["ro_layer_size_mb"] = ro_layer()
         row["interval_s"] = round(dt, 2)
 
         pid, rss = vlc_proc()
@@ -255,6 +355,7 @@ def main():
         row["vlc_restart"] = int(restarted)
         if restarted or pid == "":
             prev = dict.fromkeys(prev)  # new process: counters start over
+            prev_time = None
         last_pid = pid or last_pid
 
         try:
@@ -274,7 +375,9 @@ def main():
                 if p is None:
                     delta = 0  # first sample after start/restart: establish baseline
                 elif cur < p:
-                    delta = cur  # media restarted (loop): counters reset to 0
+                    # The video looped and VLC's counters started again at 0. Add the frames shown between the
+                    # last sample and the end of the video, which VLC's counters no longer hold.
+                    delta = cur + loop_tail(prev_time, row["vlc_length_s"], row["fps"], dt)
                     reset = 1
                 else:
                     delta = cur - p
@@ -282,11 +385,17 @@ def main():
                 totals[key] += delta
                 row[col] = delta
             row["counter_reset"] = reset
+            prev_time = row["vlc_time_s"]
         except Exception as e:  # VLC not running or HTTP interface not enabled
             row["vlc_ok"] = 0
             row["vlc_state"] = type(e).__name__
             prev = dict.fromkeys(prev)
+            prev_time = None
 
+        row["source"] = player_source(loop_state.STATE) if loop_state else ""
+        row["planned_restart"] = int(planned_restart(time.time(), uptime_s=row["uptime_s"]))  # while under way
+        tv = loop_state.tv_connected() if loop_state else None
+        row["tv"] = "" if tv is None else int(tv)
         row["displayed_total"] = totals["displayedpictures"]
         row["lost_total"] = totals["lostpictures"]
         row["decoded_total"] = totals["decodedvideo"]
@@ -301,6 +410,7 @@ def main():
             try:                           # (in case the USB drive mounted after this started)
                 loop_state.promote_pending_test()
                 loop_state.settle()
+                save_verdict_when_due()
             except Exception:
                 pass
 

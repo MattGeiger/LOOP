@@ -4,10 +4,60 @@ All notable changes to LOOP. Versions follow [semantic versioning](https://semve
 
 ## [Unreleased]
 
-## [1.3.0] · 2026-11-30
+## [1.3.2] · not released yet (after a 96-hour burn-in)
+
+Self-healing settings and a burn-in test that checks the video was really playing: before, a test could pass on
+temperature, memory and dropped frames with the video paused for days. The first release since 1.1.0: it
+includes everything listed under 1.3.0 and 1.2.0. (1.3.1 was a test build and was not released; everything in
+it is here.)
+
+### Added
+
+- A **Self-healing** step in LOOP Setup and Settings (`heart-pulse`), kept per display in `site.json`
+  (`displays.<host>.self_healing`), all on by default:
+  - **Playback watchdog:** a video stopped, or showing no new frames, for 30 seconds is played again; if it
+    still isn't playing after 60 seconds, or VLC stops answering that long, VLC restarts.
+  - **Turn off VLC's keyboard and mouse pause** (`keyboard-off`): VLC starts with its pause, play, stop,
+    quit, skip and speed keys unset, the mouse wheel ignored and no fullscreen control bar. Double-click still
+    leaves fullscreen.
+  - **Daily VLC restart** (`timer-reset`) at a time chosen in half hours (default 3:00 AM), when nobody is
+    working on the display.
+  - **Weekly Pi restart** (`power`, as **Restart now**) on a chosen day and time (default Sunday 3:30 AM). It
+    clears Read-only Mode's RAM layer, which fills by about 35 MB a day. `loop-setup` installs a systemd timer
+    (`loop-pi-restart.timer`) that runs the root helper's new `planned-restart` action, so no password is
+    asked. It waits up to an hour while Staff Display Tools or LOOP Setup is open, an update is under way or
+    packages are being installed, and skips that week if it has to. It announces itself on the data drive
+    (`state/planned-restart.json`) just before restarting.
+- A **No TV connected** warning (`monitor-x`) in Staff Display Tools when every HDMI port reports no TV.
+- Burn-in **playback** rule: fails if the chosen video showed new frames less than **min_play_pct** of the
+  time (95% by default) or stopped for longer than **max_stall_min** (2 minutes), both set on
+  **Setup & Burn-in**. The idle screen doesn't count as playing. The report gives playing hours, the longest
+  stop, dropped frames per playing hour and time without a TV.
+- The recorder writes five more columns: `source` (usb, backup or idle), `planned_restart`, `tv`, and
+  `ro_layer_used_mb` / `ro_layer_size_mb` (how full Read-only Mode's RAM layer is; the report shows its
+  growth). A day's file started by an older version is rewritten once with the new header.
+- The package's `preinst` refuses to install over a display whose `profile.json` is based on a profile the
+  package doesn't include.
+
+### Changed
+
+- Settings' way out says **Quit settings** (`x`) when nothing is unsaved, on opening and after saving, and
+  **Quit without saving** only while a change is unsaved.
+- A planned daily VLC restart or weekly Pi restart no longer fails the uptime or playback rule, nor do the
+  samples while it is under way (`planned_restart` is 1 for 2 minutes after the player announces a VLC
+  restart, and from a Pi restart's announcement until 5 minutes after the Pi is back up).
+- A burn-in test is judged and its verdict saved when its time is up, by the recorder. A test stopped after
+  its time was up (for example for a software update) gets its verdict too.
+
+### Fixed
+
+- Frames shown in the last seconds before each loop were not counted (VLC's counters start again at 0), so a
+  test playing all the time counted about 1.7% fewer frames than it showed.
+
+## [1.3.0] · not released (shipped in 1.3.2)
 
 Full-screen Staff Display Tools and LOOP Setup, and a display that heals itself after restarts and power cuts.
-The first release since 1.1.0: it includes everything listed under 1.2.0.
+Planned for 2026-11-30 and held back after the hardware burn-in; everything here ships in 1.3.2.
 
 ### Added
 

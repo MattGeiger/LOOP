@@ -12,6 +12,7 @@ import tempfile
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 os.environ["LOOP_CONFIG_DIR"] = tempfile.mkdtemp()
+import loop_profile  # noqa: E402
 import loop_settings as S  # noqa: E402
 
 fails = []
@@ -90,9 +91,28 @@ check(profile.get("basedOn") == "default" and profile["identity"] == {"organizat
       and set(profile["theme"]) == {"accent", "accent_deep", "on_accent"} and "content" not in profile,
       "profile.json keeps only what differs from the base profile")
 check(site["content"]["library_url"] == "https://videos.example.org/share" and
-      site["displays"][host] == {"label": "Window", "rotate": 90, "orientation": "portrait-cw"} and
+      site["displays"][host] == {"label": "Window", "rotate": 90, "orientation": "portrait-cw",
+                                 "self_healing": dict(loop_profile.SELF_HEALING)} and
       site["displays"]["another-pi"]["label"] == "Lobby" and site["system"]["data_label"] == "VIDEOS",
       "site.json: private settings and this display, other displays and settings kept")
+
+# Self-healing: switches and a restart time, saved for this display only.
+heal = dict(vals, **{"healing.watchdog": False, "healing.lock_keys": True, "healing.daily_restart": True,
+                     "healing.restart_at": "22:30"})
+check(S.validate(heal) == {}, "self-healing switches and a half-hour restart time are accepted")
+_p, hs = S.build(heal, other)
+check(hs["displays"][host]["self_healing"] == dict(loop_profile.SELF_HEALING, watchdog=False, restart_at="22:30") and "self_healing" not in hs["displays"]["another-pi"],
+      "self-healing is saved for this display only")
+bad = S.validate(dict(vals, **{"healing.restart_at": "22:15", "healing.watchdog": "yes", "healing.pi_restart_day": "funday"}))
+check("healing.restart_at" in bad and "healing.watchdog" in bad and "healing.pi_restart_day" in bad,
+      "an off-list time or day and a non-switch value are refused")
+wk = dict(vals, **{"healing.pi_restart": True, "healing.pi_restart_day": "wed", "healing.pi_restart_at": "02:00"})
+check(S.validate(wk) == {} and S.build(wk, other)[1]["displays"][host]["self_healing"]["pi_restart_day"] == "wed",
+      "the weekly Pi restart's day and time are saved")
+check(S.time_label("00:00") == "12:00 AM" and S.time_label("13:30") == "1:30 PM" and len(S.RESTART_TIMES) == 48,
+      "restart times are every half hour, shown on the 12-hour clock")
+check(any(p == "healing" for p, *_ in S.PAGES) and [p for p, *_ in S.PAGES].index("healing") ==
+      [p for p, *_ in S.PAGES].index("colors") + 1, "Self-healing is the step after Colors")
 
 # Root's check of a settings folder
 d = tempfile.mkdtemp()

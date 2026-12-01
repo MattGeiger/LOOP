@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Matt Geiger, Temple Consulting, LLC.
+# loop-display preinst: refuse to install over a display whose settings are built on a profile this package
+# doesn't include (for example an organization build replaced by the plain one), so its look is never lost.
+set -e
+PROFILES="@PROFILES@"
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+  if [ -f /etc/loop/profile.json ]; then
+    base=$(python3 -c 'import json; print(json.load(open("/etc/loop/profile.json")).get("basedOn") or "default")' \
+      2>/dev/null || echo default)
+    case " $PROFILES " in
+      *" $base "*) ;;
+      *)
+        echo "loop-display: this display is set up with the \"$base\" profile, which this package doesn't include" >&2
+        echo "  (it has: $PROFILES). Install the $base build instead (loop-display_<version>+${base}_all.deb)." >&2
+        echo "  Nothing was changed." >&2
+        exit 1 ;;
+    esac
+  fi
+fi
+exit 0
