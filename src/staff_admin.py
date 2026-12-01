@@ -759,7 +759,7 @@ class SetupWindow(AdminWindow):
                                                  self.w_play, "% of the time"))
         self.w_stall = spin(1, 60, 1, 0, s["max_stall_min"])
         add("Fail if the video stops for over", self.w_stall, "minutes")
-        self.w_uptime = Gtk.CheckButton.new_with_label("Fail on any restart, power loss or video stop")
+        self.w_uptime = Gtk.CheckButton.new_with_label("Fail on any unplanned restart, power loss or video stop")
         self.w_uptime.set_active(s["require_uptime"])
         add("Uptime", self.w_uptime)
         self.w_ro = Gtk.RadioButton.new_with_label_from_widget(None, "Read-only Mode (recommended)")

@@ -43,6 +43,7 @@ it is here.)
 
 - Settings' way out says **Quit settings** (`x`) when nothing is unsaved, on opening and after saving, and
   **Quit without saving** only while a change is unsaved.
+- The uptime checkbox on **Setup & Burn-in** reads **Fail on any unplanned restart, power loss or video stop**.
 - A planned daily VLC restart or weekly Pi restart no longer fails the uptime or playback rule, nor do the
   samples while it is under way (`planned_restart` is 1 for 2 minutes after the player announces a VLC
   restart, and from a Pi restart's announcement until 5 minutes after the Pi is back up).
