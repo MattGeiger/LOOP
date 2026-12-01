@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Matt Geiger, Temple Consulting, LLC.
 """Self-healing (1.3.1): the playback watchdog, the daily VLC restart, VLC's keys, the TV check, the burn-in
-recorder's loop counting and the package's profile check. Run: python3 tests/test_self_healing.py
+recorder's loop counting and the package's profile check. 1.3.4: the weekly Pi restart's 24-hour rule, the clock at
+boot, the planned restart recognised by boot id and the status written on change. Run: python3 tests/test_self_healing.py
 """
 import csv
 import json
@@ -52,22 +53,81 @@ check(loop_profile.pi_restart_calendar("pi2") == "Wed *-*-* 01:00:00", "its day 
 check(loop_profile.pi_restart_calendar("pi3") == "", "off means no timer")
 check(loop_profile.pi_restart_calendar("pi4") == "Sun *-*-* 03:30:00", "a wrong day or time falls back to Sunday 3:30")
 
-# The recorder counts a weekly Pi restart as planned: announced in this boot, and in the boot after it.
+# The recorder counts a weekly Pi restart as planned: announced in this boot, and in the boot after it, which is
+# recognised by its boot id (its clock may be days off: no clock battery), and only once (a later power cut isn't).
 state = os.path.join(tmp, "state")
 os.makedirs(state, exist_ok=True)
-boot = open("/proc/sys/kernel/random/boot_id").read().strip() if os.path.exists("/proc/sys/kernel/random/boot_id") \
-    else None
-if boot:
-    now = datetime(2026, 12, 6, 3, 30, 5).timestamp()
-    json.dump({"at": "2026-12-06T03:30:00", "boot": boot}, open(os.path.join(state, "planned-restart.json"), "w"))
-    check(burnin_logger.planned_restart(now, state) and not burnin_logger.planned_restart(now + 600, state),
-          "announced in this boot: planned for five minutes")
-    json.dump({"at": "2026-12-06T03:30:00", "boot": "an-earlier-boot"}, open(os.path.join(state, "planned-restart.json"), "w"))
-    check(burnin_logger.planned_restart(now + 90, state, uptime_s=40), "the boot after it: planned while uptime is short")
-    check(not burnin_logger.planned_restart(now + 90, state, uptime_s=900), "but not once the Pi has been up a while")
-    check(not burnin_logger.planned_restart(now + 86400, state, uptime_s=40), "and not for an unplanned restart a day later")
-else:
-    print("skip planned Pi restart checks (no /proc on this machine)")
+now = datetime(2026, 12, 6, 3, 30, 5).timestamp()
+json.dump({"at": "2026-12-06T03:30:00", "boot": "boot-a"}, open(os.path.join(state, "planned-restart.json"), "w"))
+check(burnin_logger.planned_restart(now, state, boot="boot-a") and
+      not burnin_logger.planned_restart(now + 600, state, boot="boot-a"), "announced in this boot: planned for five minutes")
+frozen = datetime(2026, 11, 30, 21, 13, 10).timestamp()  # a Read-only Mode boot: the clock starts days in the past
+check(burnin_logger.planned_restart(frozen, state, uptime_s=40, boot="boot-b"),
+      "the boot after it: planned while uptime is short, even with the clock days behind")
+check(burnin_logger.planned_restart(frozen + 60, state, uptime_s=100, boot="boot-b"), "for the rest of its start-up")
+check(not burnin_logger.planned_restart(frozen, state, uptime_s=900, boot="boot-b"), "but not once the Pi has been up a while")
+check(not burnin_logger.planned_restart(frozen, state, uptime_s=40, boot="boot-c"),
+      "and not for a later restart (a power cut): the announcement was already claimed")
+json.dump({"at": "2026-12-13T03:30:00", "boot": "boot-c"}, open(os.path.join(state, "planned-restart.json"), "w"))
+check(burnin_logger.planned_restart(frozen, state, uptime_s=40, boot="boot-d"), "next week's restart is planned again")
+
+# The player writes its status when it changes, otherwise once a minute.
+sw = P.StatusWriter()
+st = {"updated": "t0", "playing": "a.mp4", "source": "usb"}
+check(sw.due(st, 0) and not sw.due(dict(st, updated="t1"), 5) and not sw.due(st, 55),
+      "the same status is not written again within a minute (its time stamp alone isn't a change)")
+check(sw.due(dict(st, source="idle"), 10), "a change is written at once (Staff Tools waits for it)")
+check(not sw.due(dict(st, source="idle"), 15) and sw.due(dict(st, source="idle"), 71), "and again after a minute")
+
+# The clock at boot: the newest time LOOP wrote to the data drive.
+data = os.path.join(tmp, "clockdata")
+os.makedirs(os.path.join(data, "state"))
+os.makedirs(os.path.join(data, "logs"))
+check(loop_state.clock_floor(data) is None, "nothing written yet: no time to restore")
+for name, t in (("state/status.json", 1796103000), ("logs/player.log", 1796200000),
+                ("logs/burnin-2026-12-06.csv", 1796300000)):
+    open(os.path.join(data, name), "w").close()
+    os.utime(os.path.join(data, name), (t, t))
+check(loop_state.clock_floor(data) == 1796103000, "the player's status time, rewritten every minute; not files that "
+                                                 "could keep a wrong future date for days")
+
+# The root helper's weekly restart and clock restore, run with stand-ins for root, uptime, date and reboot.
+helper = open(os.path.join(SRC, "loop_maintenance_root.sh")).read()
+fake = os.path.join(tmp, "fake")
+os.makedirs(fake)
+for tool, body in (("date", 'case "$1" in -s) echo "SET-CLOCK $2" >&2;; +%s) echo "${FAKE_NOW}";; *) /bin/date "$@";; esac'),
+                   ("systemctl", 'echo "SYSTEMCTL $*"'), ("pgrep", "exit 1")):
+    open(os.path.join(fake, tool), "w").write("#!/bin/bash\n" + body + "\n")
+    os.chmod(os.path.join(fake, tool), 0o755)
+uptime_file = os.path.join(tmp, "uptime")
+script = os.path.join(tmp, "helper.sh")
+open(script, "w").write(helper.replace('[ "$(id -u)" -eq 0 ]', "true")
+                        .replace("export PATH=/usr/sbin:/usr/bin:/sbin:/bin", f"export PATH={fake}:/usr/sbin:/usr/bin:/sbin:/bin")
+                        .replace("/proc/uptime", uptime_file).replace("/usr/lib/loop/", SRC + "/")
+                        .replace("/proc/sys/kernel/random/boot_id", "/dev/null"))
+json.dump({"system": {"data_mount": data}}, open(os.path.join(tmp, "site.json"), "w"))
+
+
+def helper_run(action, uptime="120.5 30.0", now="1796000000"):
+    open(uptime_file, "w").write(uptime + "\n")
+    return subprocess.run(["bash", script, action], capture_output=True, text=True,
+                          env=dict(os.environ, FAKE_NOW=now))
+
+
+r = helper_run("planned-restart", uptime="3600.0 100.0")
+check("skipped" in r.stdout and "SYSTEMCTL reboot" not in r.stdout,
+      f"the weekly restart is skipped when the Pi has been up under 24 hours (the clock-jump loop) ({r.stdout.strip()})")
+r = helper_run("planned-restart", uptime="90000.0 100.0")
+check("SYSTEMCTL reboot" in r.stdout and os.path.exists(os.path.join(data, "state", "planned-restart.json")),
+      f"after a day of uptime it announces itself and restarts ({r.stdout.strip()[-60:]} {r.stderr.strip()[-200:]})")
+floor = str(int(loop_state.clock_floor(data)))
+r = helper_run("restore-clock", now="1796000000")
+check(f"SET-CLOCK @{floor}" in r.stderr and "clock set forward" in r.stdout,
+      f"a clock behind the data drive is set forward ({r.stdout.strip()} {r.stderr.strip()[-200:]})")
+r = helper_run("restore-clock", now=str(int(floor) + 30))
+check("SET-CLOCK" not in r.stderr, "a clock that is already right (or ahead) is left alone")
+r = helper_run("restore-clock", now=str(int(floor) - 4 * 366 * 86400))
+check("SET-CLOCK" not in r.stderr, "never years ahead (a file with a wrong date)")
 
 # Watchdog: frames moving is fine; stopped or frozen gets a nudge at 30 s, a restart after 60 s.
 def status(state, shown):

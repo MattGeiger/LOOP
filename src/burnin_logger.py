@@ -279,10 +279,14 @@ def player_source(state_dir):
         return ""
 
 
-def planned_restart(now_s, state_dir=None, uptime_s=None):
+def planned_restart(now_s, state_dir=None, uptime_s=None, boot=None):
     """True while a planned restart is under way: the player's daily VLC restart (announced in the last two
     minutes), or the weekly Pi restart, announced on the data drive by the root helper just before it restarts:
-    from then until five minutes after the Pi is back (by its uptime; the clock may not be set yet)."""
+    from then until five minutes after the Pi is back (by its uptime).
+
+    The boot after it is recognised by the boot id, not the clock: a Pi has no clock battery, so its clock is
+    wrong until the network sets it (in Read-only Mode by days). The first boot to see the announcement claims it
+    (planned-restart-seen.json); a later restart, such as a power cut, finds it already claimed."""
     try:
         if now_s - os.path.getmtime(PLANNED_RESTART) < 120:
             return True
@@ -295,15 +299,32 @@ def planned_restart(now_s, state_dir=None, uptime_s=None):
         with open(os.path.join(state_dir, "planned-restart.json")) as f:
             d = json.load(f)
         at = datetime.fromisoformat(d["at"]).timestamp()
-        with open("/proc/sys/kernel/random/boot_id") as f:
-            boot = f.read().strip()
+        if boot is None:
+            with open("/proc/sys/kernel/random/boot_id") as f:
+                boot = f.read().strip()
     except (OSError, ValueError, KeyError, TypeError):
         return False
     if d.get("boot") == boot:                      # announced in this boot: the restart is about to happen
         return 0 <= now_s - at < 300
     if uptime_s is None:
         uptime_s = float((read("/proc/uptime") or "0").split()[0])
-    return uptime_s < 300 and abs(now_s - at) < 3600  # the boot after it (the clock may be a little off)
+    if uptime_s >= 300:
+        return False
+    seen_path = os.path.join(state_dir, "planned-restart-seen.json")
+    announcement = f"{d.get('at')} {d.get('boot')}"
+    try:
+        with open(seen_path) as f:
+            seen = json.load(f)
+    except (OSError, ValueError):
+        seen = {}
+    if seen.get("for") == announcement:
+        return seen.get("boot") == boot            # claimed: by this boot (still starting), or by an earlier one
+    try:
+        with open(seen_path, "w") as f:
+            json.dump({"for": announcement, "boot": boot}, f)
+    except OSError:
+        return False                               # can't claim it: don't risk excusing a later power cut
+    return True
 
 
 def write_row(row):

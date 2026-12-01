@@ -85,6 +85,7 @@ HOLD_MAX_S = 5 * 60  # longest an unfinished update keeps the video off with nob
 DRAWING_PACKAGES = ("vlc-plugin-base", "libgl1-mesa-dri", "labwc")
 WATCH_S = 30      # watchdog: a video stopped, or showing no new frames, this long is played again ...
 RESTART_AFTER_S = 60  # ... and if it still isn't playing this long, or VLC stops answering, VLC is restarted
+STATUS_EVERY_S = 60  # status.json: written when something changes, otherwise once a minute (1.3.4: was every 5 s)
 DAILY_WINDOW_S = 30 * 60  # the daily restart happens within this long after its time (if nobody is working)
 PLANNED_RESTART = os.path.join(RUNTIME, "loop-planned-restart")  # the burn-in recorder reads this
 DAILY_DONE = os.path.join(RUNTIME, "loop-daily-restart")  # the date of today's daily restart
@@ -546,6 +547,22 @@ def pause_once_playing(timeout=20):
         time.sleep(0.2)
 
 
+class StatusWriter:
+    """Writes status.json when what it says changes (Staff Tools waits for those), otherwise once a minute, which
+    keeps its time on the data drive recent for setting the clock at boot (loop_state.clock_floor) and spares the
+    USB drive about 16,000 writes a day."""
+
+    def __init__(self, every_s=STATUS_EVERY_S):
+        self.every_s, self.last, self.at = every_s, None, None
+
+    def due(self, status, now):
+        same = {k: v for k, v in status.items() if k != "updated"}
+        if same == self.last and self.at is not None and now - self.at < self.every_s:
+            return False
+        self.last, self.at = same, now
+        return True
+
+
 def write_status(status):
     try:
         os.makedirs(CFG["state_dir"], exist_ok=True)
@@ -624,6 +641,7 @@ def main():
     ], env=player_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     since = datetime.now().isoformat(timespec="seconds")
     started_at = time.monotonic()
+    status_writer = StatusWriter()
     if staff_tools_open() and not burnin_running():
         pause_once_playing()  # restarted from Staff Display Tools: don't play behind it until the first check
     idle_flag = os.path.join(CFG["state_dir"], "idle-override")
@@ -783,7 +801,7 @@ def main():
             log(f"VLC command failed: {e}")
 
         folder.cleanup(protect={current, desired})
-        write_status({
+        status = {
             "updated": datetime.now().isoformat(timespec="seconds"),
             "playing": os.path.basename(current) if current else None,
             "source": "usb" if current and current.startswith(CFG["videos_dir"]) else
@@ -796,7 +814,9 @@ def main():
             "paused_for_staff": paused_for_staff,
             "videos_in_folder": [os.path.basename(p) for p in
                                  sorted(folder.ready, key=lambda p: folder.ready[p], reverse=True)],
-        })
+        }
+        if status_writer.due(status, time.monotonic()):
+            write_status(status)
 
     log(f"VLC exited with code {proc.returncode}")
     note_vlc_exit(proc.returncode, time.monotonic() - started_at)

@@ -301,3 +301,29 @@ def video_held():
     """True when the player must not resume video (updates in progress, read/write)."""
     d = maint()
     return d.get("stage") in MAINT_HOLD_STAGES and not d.get("resume_without_ro")
+
+
+def clock_floor(data=None):
+    """When the player last wrote status.json on the data drive, in seconds, or None.
+
+    A Pi has no clock battery: at boot its clock starts from the last time saved on the SD card, and in Read-only
+    Mode that is the moment Read-only Mode was turned on, for every boot, until the network sets the clock. The
+    player writes status.json at least once a minute, so this is at most about a minute behind the moment the Pi
+    stopped. At boot the root helper's restore-clock moves the clock forward to it (never back).
+
+    Only status.json: it is rewritten every minute, so if the clock was ever wrong ahead, the next minute of
+    correct time puts it right. Files that are only added to now and then (the player log, a day's burn-in file,
+    planned-restart.json) could keep a wrong future time for days."""
+    try:
+        return os.path.getmtime(os.path.join(data or DATA, "state", "status.json"))
+    except OSError:
+        return None
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["clock-floor"]:  # for the root helper's restore-clock
+        t = clock_floor(sys.argv[2] if len(sys.argv) > 2 else None)
+        print(int(t) if t else "")
+    else:
+        print("usage: loop_state.py clock-floor [DATA]", file=sys.stderr)
+        sys.exit(2)

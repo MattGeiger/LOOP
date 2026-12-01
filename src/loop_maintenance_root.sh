@@ -17,8 +17,13 @@
 #   ssh-on           enable and start SSH (raspi-config do_ssh 0)
 #   reboot           restart now
 #   planned-restart  the weekly Pi restart (Settings, Self-healing; run by the loop-pi-restart timer, not by people):
-#                    waits up to an hour while someone is working on the display or an update is under way,
-#                    announces itself on the data drive so a burn-in test counts it as planned, then restarts
+#                    only when the Pi has been up over 24 hours (1.3.4: a Pi has no clock battery, so after a
+#                    restart its clock can jump past the restart time again; any restart in the last day also
+#                    makes this week's unnecessary); waits up to an hour while someone is working on the display
+#                    or an update is under way, announces itself on the data drive so a burn-in test counts it as
+#                    planned, then restarts
+#   restore-clock    at boot (loop-clock.service): move the clock forward to when the player last wrote status.json
+#                    on the data drive (loop_state.py clock-floor), never back; the network corrects the rest
 #   settings DIR [DRIVE]  apply settings from the setup wizard or Settings: DIR (the caller's own folder under
 #                    ~/.cache, on disk so an idle video fits) holds profile.json, site.json and optional pictures
 #                    and idle videos; DRIVE (a whole USB
@@ -31,6 +36,7 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export DEBIAN_FRONTEND=noninteractive
 CMDLINE=/boot/firmware/cmdline.txt
+PI_RESTART_MIN_UP_S=86400  # the weekly Pi restart runs only after a day of uptime
 APT_OPTS=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 
 [ "$(id -u)" -eq 0 ] || { echo "Must run as root (via pkexec or sudo)." >&2; exit 1; }
@@ -153,6 +159,9 @@ case "${1:-}" in
   planned-restart)
     data="$(python3 /usr/lib/loop/loop_profile.py get system.data_mount)"; data="${data:-/mnt/loopdata}"
     note() { echo "$(date +%Y-%m-%dT%H:%M:%S) $*" | tee -a "$data/logs/player.log"; }
+    if [ "$(cut -d. -f1 /proc/uptime)" -lt "$PI_RESTART_MIN_UP_S" ]; then
+      note "weekly Pi restart skipped: the Pi restarted less than 24 hours ago"; exit 0
+    fi
     for minute in $(seq 0 60); do
       busy=""
       if pgrep -f "staff_tools.py|settings_ui.py" >/dev/null; then busy="someone is working on the display"; fi
@@ -170,6 +179,18 @@ case "${1:-}" in
     note "weekly Pi restart (Settings, Self-healing)"
     sync
     systemctl reboot ;;
+  restore-clock)
+    data="$(python3 /usr/lib/loop/loop_profile.py get system.data_mount)"; data="${data:-/mnt/loopdata}"
+    floor="$(python3 /usr/lib/loop/loop_state.py clock-floor "$data" 2>/dev/null || true)"
+    now="$(date +%s)"
+    # Forward only, and not absurdly far (a file with a wrong date must not throw the clock years ahead).
+    if [ -n "$floor" ] && [ "$floor" -gt "$((now + 60))" ] && [ "$floor" -lt "$((now + 3 * 366 * 86400))" ]; then
+      was="$(date +%Y-%m-%dT%H:%M:%S)"
+      date -s "@$floor" >/dev/null
+      msg="clock set forward from $was to the player's last status on the data drive (the Pi has no clock battery)"
+      if [ -f "$data/logs/player.log" ]; then echo "$(date +%Y-%m-%dT%H:%M:%S) $msg" >> "$data/logs/player.log"; fi
+      echo "$msg"
+    fi ;;
   settings)
     require_rw
     src="${2:-}"; drive="${3:-}"
@@ -200,5 +221,5 @@ case "${1:-}" in
     loop-setup "${args[@]}"
     echo "== Settings saved." ;;
   *)
-    echo "Usage: loop-maintenance-root selftest|ro-off|ro-on|check|update GROUP...|repair|ssh-off|ssh-on|reboot|planned-restart|settings DIR [DRIVE]" >&2; exit 2 ;;
+    echo "Usage: loop-maintenance-root selftest|ro-off|ro-on|check|update GROUP...|repair|ssh-off|ssh-on|reboot|planned-restart|restore-clock|settings DIR [DRIVE]" >&2; exit 2 ;;
 esac

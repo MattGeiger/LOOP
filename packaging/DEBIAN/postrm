@@ -8,7 +8,9 @@ case "$1" in
   remove|purge)
     rm -f /etc/chromium/policies/managed/loop.json /etc/chromium.d/90-loop-no-keyring
     systemctl disable --now loop-pi-restart.timer >/dev/null 2>&1 || true
-    rm -f /etc/systemd/system/loop-pi-restart.service /etc/systemd/system/loop-pi-restart.timer
+    systemctl disable loop-clock.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/loop-pi-restart.service /etc/systemd/system/loop-pi-restart.timer \
+          /etc/systemd/system/loop-clock.service
     systemctl daemon-reload >/dev/null 2>&1 || true
     for h in /home/*; do
       rm -f "$h/.config/systemd/user/default.target.wants/loop-player.service" \

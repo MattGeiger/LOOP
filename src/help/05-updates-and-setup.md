@@ -15,7 +15,7 @@ The **Self-healing** step decides how the display puts its video right by itself
 - **Playback watchdog:** if the video stops or freezes for 30 seconds, LOOP plays it again, and restarts VLC if that doesn't help.
 - **Turn off VLC's keyboard and mouse pause:** VLC's own keys and controls can't pause or stop the video. Double-click still leaves fullscreen, so you can still reach Staff Display Tools.
 - **Daily VLC restart:** the video player restarts every day at the time you choose beside the switch, which takes a few seconds and keeps its memory use low. Pick a time when the store is closed.
-- **Weekly Pi restart:** the whole Pi restarts once a week on the day and at the time beside the switch, which takes about two minutes. In Read-only Mode everything the system writes is kept in memory until the next restart, so this clears it before it fills up. It waits while someone is working on the display or an update is under way. Leave at least half an hour after the daily VLC restart.
+- **Weekly Pi restart:** the whole Pi restarts once a week on the day and at the time beside the switch, which takes about two minutes. In Read-only Mode everything the system writes is kept in memory until the next restart, so this clears it before it fills up. It waits while someone is working on the display or an update is under way, and it is skipped that week if the Pi has already restarted in the last 24 hours. Leave at least half an hour after the daily VLC restart.
 
 ![The Self-healing step: four switches, each with its times and what it does beside it](images/self-healing.png)
 

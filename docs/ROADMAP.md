@@ -24,7 +24,7 @@ wording. See [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) for the icon table, the ru
 - Renamed controls in sentence case. Help, the Help pictures and the README pictures are updated to match.
 - `test_contrast.py` checks icons for WCAG's 3:1 contrast.
 
-## 1.2.0 (not released; shipped in 1.3.3)
+## 1.2.0 (not released; shipped in 1.3.4)
 
 - The idle screen can be a video as well as a picture.
 - Fixes: SSH at go-live, Performance history, Restart video, videos kept, burn-in tests that need a restart,
@@ -32,7 +32,7 @@ wording. See [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) for the icon table, the ru
 - The **Pictures** tab is now **Media**.
 - Rotated displays documented as not supported for now.
 
-## 1.3.0: full-screen Staff Display Tools and Setup (not released; shipped in 1.3.3)
+## 1.3.0: full-screen Staff Display Tools and Setup (not released; shipped in 1.3.4)
 
 Includes 1.2.0. Evaluated on the VM; to be tested on one Pi before the others. The goal is an experience on rails: one thing on screen, one task at each
 step, no windows to juggle, and a clear switch from watching the video to working with the display. Standard
@@ -66,12 +66,13 @@ landscape only.
 - Check every screen at 1280×720, 1366×768, 1920×1200 and 3840×2160, with margins for a TV that crops its edges.
 - A real Pi, including Raspberry Pi Connect.
 
-## 1.3.3: self-healing settings and a burn-in that checks playback (in testing)
+## 1.3.4: self-healing settings and a burn-in that checks playback (in testing)
 
 A burn-in test of 1.1.0 could pass on temperature, memory and dropped frames with the video paused for days.
-1.3.3 makes the test check that the video was really playing, and adds the self-healing needed to keep it
-playing. Released after a 96-hour burn-in of 1.3.3 on real hardware. (1.3.1 and 1.3.2 were test builds; 1.3.3
-corrects how dropped frames are counted when the video loops.)
+1.3.4 makes the test check that the video was really playing, and adds the self-healing needed to keep it
+playing. Released after a 96-hour burn-in of 1.3.4 on real hardware. (1.3.1 to 1.3.3 were test builds. 1.3.3
+corrected how dropped frames are counted when the video loops; its weekly Pi restart looped in Read-only Mode,
+because a Pi has no clock battery, which 1.3.4 fixes.)
 
 **Built**
 
@@ -81,11 +82,20 @@ corrects how dropped frames are counted when the video loops.)
   when the time is up.
 - Frames counted correctly across each loop of the video.
 - A No TV connected warning, and a package check that keeps an organization's profile.
+- The weekly Pi restart only after 24 hours of uptime, and the clock at boot from the data drive.
+- Pop-ups that appear at once on a Pi, and fewer writes to the USB data drive.
+
+**To check on real hardware before the burn-in** (a Pi in Read-only Mode, during the day)
+
+- A weekly restart set a few minutes ahead is skipped on the first day (under 24 hours up), and on the second
+  day restarts the Pi once, which then stays up after the network sets its clock.
+- About opens at once.
 
 **To check in the burn-in**
 
 - The watchdog and the restarts on real hardware: VLC's memory and the Read-only layer stay low, and planned
-  restarts pass. A 96-hour test only includes a weekly restart if its day falls inside the test.
+  restarts pass. A 96-hour test only includes a weekly restart if its day falls inside the test, at least 24
+  hours after it starts.
 - What paused the video in the first burn-in, if it happens again (the watchdog log says when).
 
 ## After 1.0

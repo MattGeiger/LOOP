@@ -5,20 +5,20 @@ middle with a close icon at its top right (the look of FEED's dialogs). Clicking
 
 It is part of the window rather than a window of its own, so it can never open behind it or pile up on it.
 
-GTK 3 cannot blur what is behind a widget, so the screen is captured once as the card opens, blurred with Pillow
-(a true Gaussian blur, as in FEED) and darkened. On the Pi's Wayland desktop the capture comes from grim; if no
-capture or no Pillow is available, the page is only darkened.
+GTK 3 cannot blur what is behind a widget, so the window draws itself once, at a quarter of its size, into a
+picture that Pillow blurs (a true Gaussian blur, as in FEED) and darkens. A quarter-size picture keeps everything a
+blur keeps, and a Pi 4 makes it in a fraction of a second (1.3.4: a full-screen screenshot from grim took about a
+second). The card appears without a fade: GTK 3 redraws the whole screen in software for every step of a fade,
+which a Pi shows at about one frame a second. If no picture can be made, the page is only darkened.
 """
-import subprocess
-
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+from gi.repository import GdkPixbuf, GLib, Gtk
 
 import ui_icons
 import ui_screen
 
-BLUR = 5  # Gaussian radius, applied at half size: about 10 screen pixels at 1080p
+SHRINK = 4  # the window is drawn at a quarter of its size for the blur
+BLUR = 2.5  # Gaussian radius at that size: about 10 screen pixels, as before
 KEEP = 0.6  # brightness left behind the card (FEED: 40% black)
-FADE_MS = 180
 
 MODAL_CSS = b"""
 box.modal-card {
@@ -26,7 +26,7 @@ box.modal-card {
   background-image: linear-gradient(to top, @card_bottom@, @surface@);
   border: 1px solid alpha(@border@, 0.85);
   border-radius: 20px;
-  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.55);
+  box-shadow: 0 6px 14px 0 rgba(0, 0, 0, 0.5);  /* a wide blurred shadow is slow to draw on a Pi */
   padding: 14px 22px 22px 22px;
 }
 button.modal-close { background: none; border: none; box-shadow: none; padding: 4px; min-height: 24px;
@@ -38,32 +38,33 @@ eventbox.modal-dim { background-color: rgba(0, 0, 0, 0.6); }
 
 
 def _capture(window):
-    """The window as it looks now (it fills the screen), or None."""
-    width, height = window.get_allocated_width(), window.get_allocated_height()
+    """The window drawn at 1/SHRINK of its size, as a Pillow picture, or None."""
     try:
-        if "X11" in type(Gdk.Display.get_default()).__name__:
-            return Gdk.pixbuf_get_from_window(window.get_window(), 0, 0, width, height)
-        shot = subprocess.run(["grim", "-t", "ppm", "-"], capture_output=True, timeout=3, check=True).stdout
-        loader = GdkPixbuf.PixbufLoader()
-        loader.write(shot)
-        loader.close()
-        return loader.get_pixbuf()
-    except (OSError, subprocess.SubprocessError, GLib.Error, TypeError, ValueError):
+        import cairo
+        from PIL import Image
+        width, height = window.get_allocated_width(), window.get_allocated_height()
+        small_w, small_h = max(1, width // SHRINK), max(1, height // SHRINK)
+        surface = cairo.ImageSurface(cairo.FORMAT_RGB24, small_w, small_h)
+        cr = cairo.Context(surface)
+        cr.scale(small_w / width, small_h / height)
+        window.size_allocate(window.get_allocation())  # finish any pending layout first, or GTK won't draw
+        window.draw(cr)
+        surface.flush()
+        return Image.frombuffer("RGB", (small_w, small_h), bytes(surface.get_data()), "raw", "BGRX",
+                                surface.get_stride(), 1)
+    except (ImportError, AttributeError, TypeError, ValueError, ZeroDivisionError, MemoryError):
         return None
 
 
 def _backdrop(window):
-    """The blurred, darkened picture of the window, or None."""
-    shot = _capture(window)
-    if shot is None:
+    """The blurred, darkened picture of the window at full size, or None."""
+    small = _capture(window)
+    if small is None:
         return None
     try:
         from PIL import Image, ImageFilter
         width, height = window.get_allocated_width(), window.get_allocated_height()
-        mode = "RGBA" if shot.get_has_alpha() else "RGB"
-        picture = Image.frombuffer(mode, (shot.get_width(), shot.get_height()), shot.get_pixels(), "raw", mode,
-                                   shot.get_rowstride(), 1).convert("RGB")
-        soft = picture.reduce(2).filter(ImageFilter.GaussianBlur(BLUR)).point(lambda v: int(v * KEEP))
+        soft = small.filter(ImageFilter.GaussianBlur(BLUR)).point(lambda v: int(v * KEEP))
         data = soft.resize((width, height), Image.BILINEAR).tobytes()
         return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(data), GdkPixbuf.Colorspace.RGB, False, 8, width,
                                                height, width * 3)
@@ -124,19 +125,7 @@ class Modal(Gtk.EventBox):
         self._window, self._page, self._overlay = window, page, overlay
         window._loop_modal = self
         ui_screen.scale_tree(card)
-        overlay.show_all()
-        self.set_opacity(0.0)
-        self._fade(0)
-
-    def _fade(self, done_ms):
-        step = 30
-
-        def tick():
-            nonlocal done_ms
-            done_ms += step
-            self.set_opacity(min(1.0, done_ms / FADE_MS))
-            return done_ms < FADE_MS
-        GLib.timeout_add(step, tick)
+        overlay.show_all()  # at once: no fade (see the top of this file)
 
     def _outside(self, *_):
         self.destroy()

@@ -176,4 +176,12 @@ else
   systemctl daemon-reload
   say "weekly Pi restart: off"
 fi
+# 10. The clock at boot: a Pi has no clock battery, and in Read-only Mode every boot starts from the time Read-only
+# Mode was turned on. Before anyone logs in (and before the player and the burn-in recorder start), the clock is
+# moved forward to the data drive's last write; the network corrects the rest.
+printf '[Unit]\nDescription=LOOP clock from the data drive (the Pi has no clock battery)\nRequiresMountsFor=%s\nBefore=systemd-user-sessions.service\n\n[Service]\nType=oneshot\nExecStart=%s\n\n[Install]\nWantedBy=multi-user.target\n' \
+  "$DATA" "/usr/libexec/loop/loop-maintenance-root restore-clock" > /etc/systemd/system/loop-clock.service
+systemctl daemon-reload
+systemctl enable loop-clock.service >/dev/null 2>&1 || true
+say "clock at boot: from the data drive"
 say "done. Staff Display Tools: double-click the video, then the Staff Tools icon on the taskbar."

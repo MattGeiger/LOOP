@@ -105,9 +105,9 @@ FIELDS = [
     ("healing.restart_at", "healing", "time", "VLC restart time", "", "display",
      {"needs": "healing.daily_restart", "beside": "healing.daily_restart"}),
     ("healing.pi_restart", "healing", "toggle", "Weekly Pi restart",
-     "Restarts the whole Pi every week at this day and time, which takes about two minutes and clears what builds "
-     "up in Read-only Mode. It waits while someone is working on the display or an update is under way. Leave at "
-     "least half an hour after the daily VLC restart.", "display", {}),
+     "Restarts the whole Pi every week at this day and time (about two minutes), clearing what builds up in "
+     "Read-only Mode. It waits while someone is working on the display, and is skipped if the Pi restarted in the "
+     "last day. Leave at least half an hour after the daily VLC restart.", "display", {}),
     ("healing.pi_restart_day", "healing", "day", "Pi restart day", "", "display",
      {"needs": "healing.pi_restart", "beside": "healing.pi_restart"}),
     ("healing.pi_restart_at", "healing", "time", "Pi restart time", "", "display",

@@ -4,12 +4,13 @@ All notable changes to LOOP. Versions follow [semantic versioning](https://semve
 
 ## [Unreleased]
 
-## [1.3.3] · not released yet (after a 96-hour burn-in)
+## [1.3.4] · not released yet (after a 96-hour burn-in)
 
 Self-healing settings and a burn-in test that checks the video was really playing: before, a test could pass on
 temperature, memory and dropped frames with the video paused for days. The first release since 1.1.0: it
-includes everything listed under 1.3.0 and 1.2.0. (1.3.1 and 1.3.2 were test builds and were not released;
-everything in them is here.)
+includes everything listed under 1.3.0 and 1.2.0. (1.3.1 to 1.3.3 were test builds and were not released;
+everything in them is here. 1.3.4 fixes the weekly Pi restart, which restarted 1.3.3 over and over in Read-only
+Mode, and makes the pop-ups fast on a Pi.)
 
 ### Added
 
@@ -25,9 +26,16 @@ everything in them is here.)
   - **Weekly Pi restart** (`power`, as **Restart now**) on a chosen day and time (default Sunday 3:30 AM). It
     clears Read-only Mode's RAM layer, which fills by about 35 MB a day. `loop-setup` installs a systemd timer
     (`loop-pi-restart.timer`) that runs the root helper's new `planned-restart` action, so no password is
-    asked. It waits up to an hour while Staff Display Tools or LOOP Setup is open, an update is under way or
-    packages are being installed, and skips that week if it has to. It announces itself on the data drive
+    asked. It runs only when the Pi has been up for more than 24 hours, so any restart in the last day skips
+    that week's. It waits up to an hour while Staff Display Tools or LOOP Setup is open, an update is under way
+    or packages are being installed, and skips that week if it has to. It announces itself on the data drive
     (`state/planned-restart.json`) just before restarting.
+- The clock at boot comes from the data drive. A Pi has no clock battery: at boot its clock starts from the
+  last time saved on the SD card, which in Read-only Mode is the moment Read-only Mode was turned on, for every
+  boot, until the network sets it. `loop-clock.service` (installed by `loop-setup`) runs the root helper's new
+  `restore-clock` action before anyone logs in: it moves the clock forward, never back, to the time the player
+  last wrote `status.json` on the data drive (`loop_state.py clock-floor`; at most about a minute old), so the
+  player log and the burn-in record keep their order across restarts.
 - A **No TV connected** warning (`monitor-x`) in Staff Display Tools when every HDMI port reports no TV.
 - Burn-in **playback** rule: fails if the chosen video showed new frames less than **min_play_pct** of the
   time (95% by default) or stopped for longer than **max_stall_min** (2 minutes), both set on
@@ -41,24 +49,35 @@ everything in them is here.)
 
 ### Changed
 
+- About, Release Notes, Display status and Performance history appear at once over the blurred page, without a
+  fade. The window draws itself at a quarter of its size for the blur (no `grim` screenshot), and the card's
+  shadow is smaller. On a Pi 4 they had taken about a second to appear and then faded in at about one frame a
+  second. The package now depends on `python3-gi-cairo`.
+- The player writes `status.json` when what it says changes, and otherwise once a minute (it was every 5
+  seconds): about 1,500 writes a day to the USB data drive instead of 17,000.
 - Settings' way out says **Quit settings** (`x`) when nothing is unsaved, on opening and after saving, and
   **Quit without saving** only while a change is unsaved.
 - The uptime checkbox on **Setup & Burn-in** reads **Fail on any unplanned restart, power loss or video stop**.
 - A planned daily VLC restart or weekly Pi restart no longer fails the uptime or playback rule, nor do the
   samples while it is under way (`planned_restart` is 1 for 2 minutes after the player announces a VLC
-  restart, and from a Pi restart's announcement until 5 minutes after the Pi is back up).
+  restart, and from a Pi restart's announcement until 5 minutes after the Pi is back up). The boot after a Pi
+  restart is recognised by its boot id, not the clock: the first boot to see the announcement claims it
+  (`state/planned-restart-seen.json`), so a later power cut still counts.
 - A burn-in test is judged and its verdict saved when its time is up, by the recorder. A test stopped after
   its time was up (for example for a software update) gets its verdict too.
 
 ### Fixed
 
+- In Read-only Mode the weekly Pi restart (1.3.2, 1.3.3) restarted the Pi about once a minute from its first
+  scheduled time: every boot started with the clock at the moment Read-only Mode was turned on, and when the
+  network set the clock it passed the restart time again. The 24-hour rule and the clock at boot each prevent it.
 - Frames shown in the last seconds before each loop were not counted (VLC's counters start again at 0), so a
   test playing all the time counted about 1.7% fewer frames than it showed.
 
-## [1.3.0] · not released (shipped in 1.3.3)
+## [1.3.0] · not released (shipped in 1.3.4)
 
 Full-screen Staff Display Tools and LOOP Setup, and a display that heals itself after restarts and power cuts.
-Planned for 2026-11-30 and held back after the hardware burn-in; everything here ships in 1.3.3.
+Planned for 2026-11-30 and held back after the hardware burn-in; everything here ships in 1.3.4.
 
 ### Added
 
