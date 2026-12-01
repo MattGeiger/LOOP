@@ -4,12 +4,12 @@ All notable changes to LOOP. Versions follow [semantic versioning](https://semve
 
 ## [Unreleased]
 
-## [1.3.2] · not released yet (after a 96-hour burn-in)
+## [1.3.3] · not released yet (after a 96-hour burn-in)
 
 Self-healing settings and a burn-in test that checks the video was really playing: before, a test could pass on
 temperature, memory and dropped frames with the video paused for days. The first release since 1.1.0: it
-includes everything listed under 1.3.0 and 1.2.0. (1.3.1 was a test build and was not released; everything in
-it is here.)
+includes everything listed under 1.3.0 and 1.2.0. (1.3.1 and 1.3.2 were test builds and were not released;
+everything in them is here.)
 
 ### Added
 
@@ -55,10 +55,10 @@ it is here.)
 - Frames shown in the last seconds before each loop were not counted (VLC's counters start again at 0), so a
   test playing all the time counted about 1.7% fewer frames than it showed.
 
-## [1.3.0] · not released (shipped in 1.3.2)
+## [1.3.0] · not released (shipped in 1.3.3)
 
 Full-screen Staff Display Tools and LOOP Setup, and a display that heals itself after restarts and power cuts.
-Planned for 2026-11-30 and held back after the hardware burn-in; everything here ships in 1.3.2.
+Planned for 2026-11-30 and held back after the hardware burn-in; everything here ships in 1.3.3.
 
 ### Added
 

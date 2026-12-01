@@ -132,6 +132,19 @@ check(loop_state.tv_connected(drm) is True, "a TV on either port is found")
 check(burnin_logger.loop_tail(130, "132", "30.0", 5.0) == 60, "the last 2 s of a 30 fps video are 60 frames")
 check(burnin_logger.loop_tail(100, "132", "30.0", 5.0) == 150, "at most one sample's worth")
 check(burnin_logger.loop_tail("", "", "", 5.0) == 0, "nothing when VLC didn't say where it was")
+# A loop that dropped one frame: at its end the dropped counter goes back to 0, and must not get the estimate.
+prev = {"displayedpictures": None, "lostpictures": None, "decodedvideo": None}
+burnin_logger.count_frames(prev, {"displayedpictures": 3800, "lostpictures": 1, "decodedvideo": 7600}, 125, "132", "30", 5)
+d, reset = burnin_logger.count_frames(prev, {"displayedpictures": 3950, "lostpictures": 1, "decodedvideo": 7900},
+                                      None, "132", "30", 5)
+check(d == {"displayedpictures": 150, "lostpictures": 0, "decodedvideo": 300} and not reset, "a normal sample")
+d, reset = burnin_logger.count_frames(prev, {"displayedpictures": 90, "lostpictures": 0, "decodedvideo": 180},
+                                      130, "132", "30", 5)
+check(reset and d["displayedpictures"] == 90 + 60 and d["decodedvideo"] == 180 + 60 and d["lostpictures"] == 0,
+      f"at the loop: shown frames get the last 2 s (60), a dropped frame counted before isn't counted again ({d})")
+d, reset = burnin_logger.count_frames(prev, {"displayedpictures": 240, "lostpictures": 2, "decodedvideo": 480},
+                                      3, "132", "30", 5)
+check(d["lostpictures"] == 2 and d["displayedpictures"] == 150, "a real dropped frame after the loop counts as itself")
 old = os.path.join(tmp, "burnin-old.csv")
 with open(old, "w", newline="") as f:
     w = csv.writer(f)

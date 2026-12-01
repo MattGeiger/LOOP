@@ -860,7 +860,7 @@ def status_text():
     return "\n".join(lines)
 
 
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.3.3"
 
 
 def about_info():

@@ -83,7 +83,7 @@ FIELDS = [
     "displayed_delta", "lost_delta", "decoded_delta", "counter_reset",
     "displayed_total", "lost_total", "decoded_total",
     "interval_s",
-    # 1.3.2: what was playing (usb, backup or idle, from the player), a planned daily VLC restart under way
+    # 1.3.1: what was playing (usb, backup or idle, from the player), a planned daily VLC restart under way
     # (2 minutes from when the player announced it), a TV on HDMI
     "source", "planned_restart", "tv",
     # Read-only Mode keeps every change in a RAM layer until the next restart: how full it is (empty in Read/write)
@@ -212,6 +212,29 @@ def save_verdict_when_due():
         import burnin_eval
         r = burnin_eval.current()
         print(f"burn-in test finished: {r.get('verdict')}", flush=True)
+
+
+def count_frames(prev, stats, prev_time, length, fps, dt):
+    """({counter: frames since the last sample}, 1 if the video looped). prev holds VLC's counters at the last
+    sample (None after a start) and is updated in place."""
+    deltas, reset = {}, 0
+    for key in ("displayedpictures", "lostpictures", "decodedvideo"):
+        cur = int(stats.get(key, 0) or 0)
+        p = prev[key]
+        if p is None:
+            delta = 0  # first sample after start/restart: establish baseline
+        elif cur < p:
+            # The video looped and VLC's counters started again at 0. For frames shown and decoded, add the ones
+            # between the last sample and the end of the video, which the counters no longer hold (one per frame
+            # at the video's frame rate). Never for dropped frames: those can't be estimated, and adding the same
+            # amount would turn every loop that dropped a frame into dozens.
+            delta = cur + (loop_tail(prev_time, length, fps, dt) if key != "lostpictures" else 0)
+            reset = 1
+        else:
+            delta = cur - p
+        prev[key] = cur
+        deltas[key] = delta
+    return deltas, reset
 
 
 def loop_tail(prev_time, length, fps, dt):
@@ -366,24 +389,11 @@ def main():
             row["vlc_time_s"] = st.get("time", "")
             row["vlc_length_s"] = st.get("length", "")
             row["fps"] = stream_fps(st)
-            reset = 0
-            for key, col in (("displayedpictures", "displayed_delta"),
-                             ("lostpictures", "lost_delta"),
+            deltas, reset = count_frames(prev, stats, prev_time, row["vlc_length_s"], row["fps"], dt)
+            for key, col in (("displayedpictures", "displayed_delta"), ("lostpictures", "lost_delta"),
                              ("decodedvideo", "decoded_delta")):
-                cur = int(stats.get(key, 0) or 0)
-                p = prev[key]
-                if p is None:
-                    delta = 0  # first sample after start/restart: establish baseline
-                elif cur < p:
-                    # The video looped and VLC's counters started again at 0. Add the frames shown between the
-                    # last sample and the end of the video, which VLC's counters no longer hold.
-                    delta = cur + loop_tail(prev_time, row["vlc_length_s"], row["fps"], dt)
-                    reset = 1
-                else:
-                    delta = cur - p
-                prev[key] = cur
-                totals[key] += delta
-                row[col] = delta
+                totals[key] += deltas[key]
+                row[col] = deltas[key]
             row["counter_reset"] = reset
             prev_time = row["vlc_time_s"]
         except Exception as e:  # VLC not running or HTTP interface not enabled

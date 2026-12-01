@@ -2,7 +2,7 @@
 
 What's new in LOOP, newest first.
 
-## Version 1.3.2 — in testing
+## Version 1.3.3 — in testing
 
 This update also brings everything listed under 1.3 and 1.2.
 
@@ -16,7 +16,7 @@ This update also brings everything listed under 1.3 and 1.2.
 - The burn-in test checks that the video was really playing, says how many hours it played, and saves its result when the time is up.
 - Installing a plain LOOP package over an organization's display is refused, so the organization's look is never lost.
 
-## Version 1.3 — not released (included in 1.3.2)
+## Version 1.3 — not released (included in 1.3.3)
 
 - Staff Display Tools and LOOP Setup fill the screen.
 - About, Release Notes, Display status and Performance history open over a blurred page.
@@ -33,7 +33,7 @@ This update also brings everything listed under 1.3 and 1.2.
 - Finish setup (go live) is now Go live now.
 - Close is in the same place on every screen.
 
-## Version 1.2 — not released (included in 1.3.2)
+## Version 1.2 — not released (included in 1.3.3)
 
 - The idle screen can be your own video, as well as a picture.
 - The Pictures tab is now called Media.
