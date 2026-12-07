@@ -93,10 +93,10 @@ because a Pi has no clock battery, which 1.3.4 fixes.)
   the daily restart keeps it near 70–210 MB (it reached 442 MB in the 1.1.0 burn-in, which had no restart).
 - The Read-only layer: about 135 MB at boot, then about 5 MB a day.
 - The video never paused (100.0% playing, longest stop 5 s), so the watchdog had nothing to do.
+- About and the other pop-ups open at once on a Pi.
 
 **Still to check**
 
-- About and the other pop-ups opening at once on a Pi.
 - After a weekly restart, the first samples can carry times a few seconds earlier than the last ones before it
   (the restored clock is up to a minute behind), and the burn-in report then lists the restart more than once.
 
