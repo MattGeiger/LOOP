@@ -18,8 +18,11 @@ Read [README.md](README.md) and [docs/ROADMAP.md](docs/ROADMAP.md) first.
   before adding it.
 - Keep the display mouse-only: keyboard shortcuts are unreliable over Pi Connect from a Mac. Every control
   shows immediate feedback and ignores repeat clicks while busy.
-- Keep both Pi outputs in normal landscape. Rotated displays are not supported for now (Pi Connect pointer positions
-  don't match a rotated screen; see README, Screen orientation): don't add or advertise rotated-display features.
+- Screen rotation (see README, Screen orientation): keep both Pi outputs, and LOOP's windows, in normal landscape.
+  Never rotate the screen in Raspberry Pi OS or suggest it: Pi Connect pointer positions don't match a rotated
+  screen. A TV mounted on its side or upside down is supported through LOOP's **How the TV is mounted** (`rotate`)
+  setting, which turns only the idle screen and the desktop picture (and moves the desktop Staff Tools icon). LOOP
+  never turns staff videos; they are exported to match the TV. Rotation features must keep this split.
 - Privileged actions go only through the root helper and its polkit action, behind the administrator password.
 - Run the tests in `tests/` before committing. Changes that touch a live display are tested on one device first.
 - Code is AGPL-3.0-or-later; add the SPDX header used in LOTTO and FEED to new source files.

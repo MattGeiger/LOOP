@@ -11,39 +11,42 @@
 
 # LOOP — Local Outreach on Pi
 
-LOOP turns a Raspberry Pi and a TV into a dependable outreach display. The Pi plays your organization's
-video on a loop by itself, through restarts, power cuts and internet outages. Staff change the video and check
-the display from anywhere through Raspberry Pi Connect, using a simple, mouse-only control window.
+LOOP turns a Raspberry Pi and a TV into a dependable outreach display. The Pi plays your organization's video on a
+loop by itself, through restarts, power cuts and internet outages. Staff change the video and check the display
+from anywhere through Raspberry Pi Connect, using a simple, mouse-only control window.
 
 LOOP is part of the same family as LOTTO and FEED, by Matt Geiger, Temple Consulting, LLC.
 
-> **Version 1.3.** Nothing organization-specific is written into the code; it comes from a profile and a site
-> file (below). [CHANGELOG.md](CHANGELOG.md) lists what's in each release and [docs/ROADMAP.md](docs/ROADMAP.md)
-> what's next.
+> **Version 1.3.** Nothing organization-specific is written into the code; it comes from a profile and a site file
+> (below). [CHANGELOG.md](CHANGELOG.md) lists what's in each release and [docs/ROADMAP.md](docs/ROADMAP.md) what's
+> next.
 
 ## What it does
 
-- **Zero-touch playback.** VLC starts at boot and loops the newest video from a USB drop folder. A new
-  video starts when the current loop ends; a backup video and a branded idle screen cover a missing drive or file.
-- **Manual, human-chosen content.** Staff download each video from the organization's video library (any web
-  link: SharePoint, Google Drive, a website) in a locked-down private browser. Nothing is pushed to the screen
+- **Zero-touch playback.** VLC starts at boot and loops the newest video from a USB drop folder. A new video starts
+  when the current loop ends; a backup video and a branded idle screen cover a missing drive or file.
+- **Manual content control.** Staff download each video from the organization's video library (any web link:
+  SharePoint, Google Drive, a website) in a locked-down private browser. Nothing is pushed to the screen
   automatically.
 - **Staff Display Tools.** Get a new video, open the videos folder, show the idle screen, restart the video,
   display status, Performance history, Help and About, with instant click feedback.
-- **Performance history.** Every 5 seconds: temperatures, throttling, memory and VLC frame statistics, kept
-  7+ days in Setup Mode and 24 hours in Production Mode.
-- **Setup Mode and burn-in.** A configurable test (12–96 h; temperature, memory, dropped-frame, playback and
+- **Performance history.** Every 5 seconds: temperatures, throttling, memory and VLC frame statistics, kept 7+ days
+  in Setup Mode and 24 hours in Production Mode.
+- **Setup Mode and burn-in.** A configurable test (12–96 h; temperature, memory, dropped-frames, playback and
   uptime limits) judged automatically when its time is up, then **Go live now**. The playback rule checks that the
   chosen video was really showing new frames, not just that none were dropped.
 - **Self-healing.** A paused video plays again after 10 seconds; a playback watchdog plays a stopped or frozen
   video again and restarts VLC if needed; VLC's own keys can't pause it; VLC restarts once a day and the whole Pi
-  once a week, at chosen times. All four are switches on the **Self-healing** step of LOOP Setup and Settings.
-- **Read-only operation.** The OS runs read-only so power cuts cannot corrupt it; videos, state and history live
-  on the USB drive. **Update Software** handles the read/write window with the administrator password.
+  restarts once a week, on a user-selected schedule. All four switches are found on the **Self-healing** step of
+  LOOP Setup and Settings.
+- **Read-only operation.** The OS runs read-only so power cuts cannot corrupt the microSD or operating system
+  files; videos, state and history live on a USB drive. **Update Software** handles the read/write window with the
+  administrator password.
 
 ## Screens
 
-What viewers see between videos: the idle screen, made from the profile's picture (LOOP's default look shown).
+What viewers see when there is no video to play, or when staff choose **Show idle screen**: the idle screen, made
+from the profile's picture or a selected video clip (LOOP's default look shown).
 
 ![LOOP's default idle screen on a TV](docs/screenshots/idle-screen.jpg)
 
@@ -63,14 +66,16 @@ The pictures come from the Docker screenshot bench (`sim/docker`) with LOOP's de
 
 ## Screen orientation
 
-LOOP supports a TV in its normal **landscape** position only. **Rotated displays (on their side or upside down) are
-not supported for now.** Over Raspberry Pi Connect screen sharing, pointer positions in the viewer's window don't
-match a rotated screen, which makes remote mouse control unreliable. Leave the Pi's screen orientation at normal and
-LOOP's **How the TV is mounted** at **Landscape (normal)**.
+LOOP supports TVs mounted in different orientations (regular landscape, portrait, upside-down).
 
-The `rotate` setting, its choices in LOOP Setup and Settings, `--idle-portrait` and `loop-idle-video --rotate` are
-still in the code. They turn videos and the idle screen only (never the Pi's screen or LOOP's windows) and are not
-a supported way to run a display.
+⚠️ CAUTION ⚠️ Setting screen rotation in Pi OS is not recommended. On Pi Connect screen sharing, the pointer
+position in the viewer's window doesn't match a rotated screen, which makes remote mouse control difficult to use.
+Leave the Pi's screen orientation at normal and adjust with LOOP's **How the TV is mounted** instead.
+
+The `rotate` setting, its choices in LOOP Setup and Settings, `--idle-portrait` and `loop-idle-video --rotate` turn
+the idle screen and the desktop picture only (never your videos, the Pi's screen or LOOP's windows).
+
+LOOP doesn't rotate your videos automatically. Export them to match the orientation of your TV.
 
 ## Configuration
 
@@ -101,34 +106,36 @@ organization name, link or hostname is written into `src/`.
 ## Requirements
 
 Raspberry Pi 4 (2 GB is enough) or newer, Raspberry Pi OS (trixie) with the desktop, a USB drive for data, and
-Raspberry Pi Connect for remote access. Don't plug devices into the USB ports while a display plays: a new
-device in the port beside the data drive can reset the drive, and the display then shows its idle screen until
-a restart.
+Raspberry Pi Connect for remote access.
+
+⚠️ CAUTION ⚠️ Don't plug devices into the USB ports while a video loop is playing. Adding a new device may
+temporarily disconnect the USB drive, interrupting playback. Only the idle screen is shown until a restart is
+performed.
 
 ## Themes and accessibility
 
-Staff Display Tools takes every color from the profile's `theme`. LOOP's default theme follows TemplePDX.com
-(Temple Consulting wordmark, "Twilight Ember" palette); organizations supply their own in their profile, or start
-from a packaged one with `{"basedOn": "<name>"}`. Every theme must pass `tests/test_contrast.py` (WCAG 2.2 text
-and component contrast, minimum text and target sizes).
+Staff Display Tools takes every color from the profile's `theme`. LOOP's default 'TemplePDX' theme can also be
+used; organizations supply their own logos and color profile, or start from a packaged one with
+`{"basedOn": "<name>"}`. Every theme must pass `tests/test_contrast.py` (WCAG 2.2 text and component contrast,
+minimum text and target sizes).
 
-Every window is designed for a 1280×720 screen and scaled for larger 16:9 screens (1.5× at 1080p, 3× at 4K), so
-it looks the same on any HD television. Below 720p only the middle of a window scrolls; its buttons stay in view.
+Every window is designed for a 1280×720 screen and scaled for larger 16:9 screens (1.5× at 1080p, 3× at 4K), so it
+looks the same on any HD television. Below 720p only the middle of a window scrolls; its buttons stay in view.
 
 ## Setup wizard and Settings
 
 After `apt install`, **LOOP Setup** opens at the next login (or from the menu, or `loop-setup-wizard`). It asks for
 the organization's details, the video library link, how the TV is mounted, the data drive, media, colors and
-self-healing, checks everything (including WCAG contrast) and saves with the administrator password. The same pages are in
-Staff Display Tools > **Settings** for later changes. Both write the same two files through `loop-setup`.
+self-healing, checks everything (including WCAG contrast) and saves with the administrator password. The same pages
+are in Staff Display Tools > **Settings** for later changes. Both write the same two files through `loop-setup`.
 
 ## Idle screen
 
 The idle screen shows when there is no video to play, and when staff click **Show idle screen**. It can be a
-picture or a video of your own (MP4, MOV, M4V or MKV, up to 500 MB). It always plays as an H.264 video, because
-VLC showing a still picture runs the Pi hotter. `loop-setup` makes it from the profile's idle art (or your own:
-`--idle-image`). A video keeps
-its length and sound; converting a long one on a Pi takes several minutes. To convert a file by hand:
+picture or a video of your own (MP4, MOV, M4V or MKV, up to 500 MB). It always plays as an H.264 video, because VLC
+showing a still picture is more compute-heavy than encoded video clips. `loop-setup` makes it from the profile's
+idle art (or your own: `--idle-image`). A video keeps its length and sound; converting a long one on a Pi takes
+several minutes. To convert a file by hand:
 
 ```bash
 loop-idle-video picture-or-video.mp4
@@ -140,9 +147,9 @@ loop-idle-video picture-or-video.mp4
 packaging/build-pi-image.sh 2026-10-06-raspios-trixie-arm64.img.xz [profile ...]
 ```
 
-Builds `dist/loop-pios_<version>_arm64.img.xz` from the official Raspberry Pi OS (64-bit) image with LOOP installed.
-Write it with Raspberry Pi Imager (**Use custom**), with OS customisation as usual; LOOP Setup opens at the first
-login. See [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md).
+Builds `dist/loop-pios_<version>_arm64.img.xz` from the official Raspberry Pi OS (64-bit) image with LOOP
+installed. Write it with Raspberry Pi Imager (**Use custom**), with OS customisation as usual; LOOP Setup opens at
+the first login. See [docs/HARDWARE_VALIDATION.md](docs/HARDWARE_VALIDATION.md).
 
 ## Package
 
@@ -156,9 +163,9 @@ On the Pi, one admin command installs and sets up a display:
 sudo sh -c 'apt install ./loop-display_*_all.deb && loop-setup --profile <profile> --site site.json --drive /dev/sda --erase-drive'
 ```
 
-`sudo apt remove loop-display` puts the display user's own settings back as they were before setup (VLC,
-Chromium bookmarks and downloads, taskbar, desktop look), except anything changed since. `purge` also deletes
-LOOP's settings and backup video. Videos on the USB drive are never touched.
+`sudo apt remove loop-display` puts the display user's own settings back as they were before setup (VLC, Chromium
+bookmarks and downloads, taskbar, desktop look), except anything changed since. `purge` also deletes LOOP's
+settings and backup video. Videos on the USB drive are never touched.
 
 ## Tests
 
