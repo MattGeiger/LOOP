@@ -2,7 +2,7 @@
 
 What's new in LOOP, newest first.
 
-## Version 1.3.4 — in testing
+## Version 1.3.4 — December 6, 2026
 
 This update also brings everything listed under 1.3 and 1.2.
 

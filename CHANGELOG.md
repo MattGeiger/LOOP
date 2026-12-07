@@ -4,7 +4,7 @@ All notable changes to LOOP. Versions follow [semantic versioning](https://semve
 
 ## [Unreleased]
 
-## [1.3.4] · not released yet (after a 96-hour burn-in)
+## [1.3.4] · 2026-12-06
 
 Self-healing settings and a burn-in test that checks the video was really playing: before, a test could pass on
 temperature, memory and dropped frames with the video paused for days. The first release since 1.1.0: it

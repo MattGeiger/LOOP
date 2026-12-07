@@ -66,11 +66,11 @@ landscape only.
 - Check every screen at 1280×720, 1366×768, 1920×1200 and 3840×2160, with margins for a TV that crops its edges.
 - A real Pi, including Raspberry Pi Connect.
 
-## 1.3.4: self-healing settings and a burn-in that checks playback (in testing)
+## 1.3.4: self-healing settings and a burn-in that checks playback (released 2026-12-06)
 
 A burn-in test of 1.1.0 could pass on temperature, memory and dropped frames with the video paused for days.
 1.3.4 makes the test check that the video was really playing, and adds the self-healing needed to keep it
-playing. Released after a 96-hour burn-in of 1.3.4 on real hardware. (1.3.1 to 1.3.3 were test builds. 1.3.3
+playing. Released after passing a 96-hour burn-in on two Raspberry Pi 4 displays in Read-only Mode. (1.3.1 to 1.3.3 were test builds. 1.3.3
 corrected how dropped frames are counted when the video loops; its weekly Pi restart looped in Read-only Mode,
 because a Pi has no clock battery, which 1.3.4 fixes.)
 
@@ -85,18 +85,20 @@ because a Pi has no clock battery, which 1.3.4 fixes.)
 - The weekly Pi restart only after 24 hours of uptime, and the clock at boot from the data drive.
 - Pop-ups that appear at once on a Pi, and fewer writes to the USB data drive.
 
-**To check on real hardware before the burn-in** (a Pi in Read-only Mode, during the day)
+**Checked in the burn-in** (two Pi 4 displays, Read-only Mode, 96 hours, every rule on)
 
-- A weekly restart set a few minutes ahead is skipped on the first day (under 24 hours up), and on the second
-  day restarts the Pi once, which then stays up after the network sets its clock.
-- About opens at once.
+- The weekly Pi restart ran once after a day of uptime. When the network then set the clock it passed the
+  restart time again, and the 24-hour rule skipped it: no loop. The restart counted as planned.
+- Four daily VLC restarts, each with the video back in 10–15 seconds. VLC still grows about 5–6 MB an hour, so
+  the daily restart keeps it near 70–210 MB (it reached 442 MB in the 1.1.0 burn-in, which had no restart).
+- The Read-only layer: about 135 MB at boot, then about 5 MB a day.
+- The video never paused (100.0% playing, longest stop 5 s), so the watchdog had nothing to do.
 
-**To check in the burn-in**
+**Still to check**
 
-- The watchdog and the restarts on real hardware: VLC's memory and the Read-only layer stay low, and planned
-  restarts pass. A 96-hour test only includes a weekly restart if its day falls inside the test, at least 24
-  hours after it starts.
-- What paused the video in the first burn-in, if it happens again (the watchdog log says when).
+- About and the other pop-ups opening at once on a Pi.
+- After a weekly restart, the first samples can carry times a few seconds earlier than the last ones before it
+  (the restored clock is up to a minute behind), and the burn-in report then lists the restart more than once.
 
 ## After 1.0
 
