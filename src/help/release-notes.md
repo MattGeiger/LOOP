@@ -2,15 +2,21 @@
 
 What's new in LOOP, newest first.
 
+## Version 1.3.5 — December 14, 2026
+
+- Help explains how to use a TV mounted on its side or upside down: which setting to choose, and how to prepare its videos.
+- LOOP Setup says correctly what it turns for such a TV: the idle screen and the desktop picture, not your videos.
+- Release Notes lists the four self-healing switches as separate points.
+
 ## Version 1.3.4 — December 6, 2026
 
 This update also brings everything listed under 1.3 and 1.2.
 
-- A new Self-healing step in LOOP Setup and Settings, with four switches:
-  - Playback watchdog plays a stopped or frozen video again.
-  - VLC's own keys can no longer pause the video.
-  - A daily VLC restart happens at a time you choose.
-  - A weekly Pi restart happens on a day and at a time you choose, if the Pi has been on for a day.
+- A new Self-healing step in LOOP Setup and Settings, with the four switches below.
+- Playback watchdog plays a stopped or frozen video again.
+- VLC's own keys can no longer pause the video.
+- A daily VLC restart happens at a time you choose.
+- A weekly Pi restart happens on a day and at a time you choose, if the Pi has been on for a day.
 - After saving, Settings offers Quit settings instead of Quit without saving.
 - Staff Display Tools warns when no TV is connected.
 - About, Release Notes, Display status and Performance history appear at once.

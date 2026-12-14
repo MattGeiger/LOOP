@@ -33,8 +33,8 @@ MAX_PICTURE_BYTES, MAX_VIDEO_BYTES = 20_000_000, 500_000_000
 PAGES = [
     ("organization", "Organization", "Who the displays belong to and who staff contact for help."),
     ("library", "Video library", "Where staff download the approved videos for the displays."),
-    ("display", "This display", "How this TV is mounted. The Pi's own picture always stays landscape; "
-                                "videos and the idle screen are turned to suit the TV."),
+    ("display", "This display", "How this TV is mounted. The Pi's picture stays landscape; the idle screen "
+                                "and desktop picture are turned to suit."),
     ("pictures", "Media", "The logo, the Staff Tools icon and the idle screen (a picture or a video). Leave one "
                              "unchanged to keep the current one."),
     ("colors", "Colors", "Every color is checked for readable contrast (WCAG 2.2) before it can be saved."),

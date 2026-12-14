@@ -5,7 +5,7 @@ From {{content.library_name}} to the screen, without cutting off the current ad.
 ## Prepare the Video
 
 - Use an approved **MP4** at **1920 × 1080** from **{{content.library_name}}**.
-- Make it **landscape**. A TV on its side or upside down is not supported for now (see **Getting Started**).
+- For a TV on its side or upside down, use a video exported already turned to match the TV. LOOP does not turn videos (see **Getting Started**).
 
 ## Steps
 

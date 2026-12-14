@@ -77,6 +77,12 @@ the idle screen and the desktop picture only (never your videos, the Pi's screen
 
 LOOP doesn't rotate your videos automatically. Export them to match the orientation of your TV.
 
+## Troubleshooting
+
+Staff start with **Help** in Staff Display Tools. Administrators can check a display in service from the Raspberry
+Pi Connect remote shell: see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for safe checks, what each command
+does to a live display, and how to make a change last in Read-only Mode.
+
 ## Configuration
 
 Two JSON files, read by [src/loop_profile.py](src/loop_profile.py), which lists every setting and its default:
@@ -101,7 +107,7 @@ organization name, link or hostname is written into `src/`.
 | `packaging/` | Debian package and Pi Imager image builds |
 | `sim/` | Test benches: Docker window screenshots and Raspberry Pi OS virtual machines |
 | `tests/` | Unit tests and a Staff Tools window smoke test (no Pi or GTK needed); run on every push |
-| `docs/` | Roadmap, the hardware validation checklist, and the README screenshots |
+| `docs/` | Troubleshooting, roadmap, the hardware validation checklist, and the README screenshots |
 
 ## Requirements
 

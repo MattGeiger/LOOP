@@ -4,6 +4,26 @@ All notable changes to LOOP. Versions follow [semantic versioning](https://semve
 
 ## [Unreleased]
 
+## [1.3.5] · 2026-12-14
+
+Clearer guidance on turned TVs, and a troubleshooting guide. Nothing changes in how a display plays or updates.
+
+### Added
+
+- New [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): checking a display in service from the Raspberry Pi
+  Connect remote shell, for administrators and AI agents.
+
+### Changed
+
+- Help, the roadmap and the hardware checklist no longer say that a TV on its side or upside down is not supported.
+  **How the TV is mounted** turns the idle screen and the desktop picture; videos are exported to match the TV. The
+  **This display** step in LOOP Setup no longer says that LOOP turns videos.
+
+### Fixed
+
+- **Release Notes** ran the 1.3.4 self-healing switches together in one paragraph: the window shows no lists inside
+  lists.
+
 ## [1.3.4] · 2026-12-06
 
 Self-healing settings and a burn-in test that checks the video was really playing: before, a test could pass on

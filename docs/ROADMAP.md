@@ -30,7 +30,7 @@ wording. See [DESIGN_LANGUAGE.md](DESIGN_LANGUAGE.md) for the icon table, the ru
 - Fixes: SSH at go-live, Performance history, Restart video, videos kept, burn-in tests that need a restart,
   saving settings, and the idle video after switching profiles.
 - The **Pictures** tab is now **Media**.
-- Rotated displays documented as not supported for now.
+- Rotated displays documented as not supported for now. (Since corrected: see After 1.0.)
 
 ## 1.3.0: full-screen Staff Display Tools and Setup (not released; shipped in 1.3.4)
 
@@ -100,13 +100,18 @@ because a Pi has no clock battery, which 1.3.4 fixes.)
 - After a weekly restart, the first samples can carry times a few seconds earlier than the last ones before it
   (the restored clock is up to a minute behind), and the burn-in report then lists the restart more than once.
 
+## 1.3.5: clearer guidance
+
+- Help, LOOP Setup and the docs agree on TVs mounted on their side or upside down.
+- A troubleshooting guide for a display in service ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
+
 ## After 1.0
 
 - **Settings:** burn-in default limits, advanced data-drive options, and removing one picture to go back to the
   profile's.
-- **Rotated displays:** not supported for now, because Raspberry Pi Connect pointer positions don't match a rotated
-  screen. Decide later whether to support them or remove the rotation choices, `--idle-portrait` and
-  `loop-idle-video --rotate`.
+- **TVs on their side or upside down:** supported through **How the TV is mounted**, which turns the idle screen
+  and the desktop picture only. The Pi's screen stays at normal, because Raspberry Pi Connect pointer positions
+  don't match a rotated screen, and videos are exported to match the TV. Still to check on a real turned TV.
 - **USB data drive:** if the drive resets (for example when a device is plugged into the port beside it), the
   display stays on its idle screen until a restart. Possible work: reconnect the drive automatically and say so
   in Staff Display Tools.

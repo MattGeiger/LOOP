@@ -32,8 +32,10 @@ Each Pi also needs a USB drive for the videos (setup erases it), a TV and Raspbe
 - [ ] After setup, the desktop picture, taskbar icon and desktop icon follow the profile.
 - [ ] **Get a new video** opens the library in a private window with no keyring prompt. A download plays after the
       current loop.
-- [ ] On the real TV, in its normal landscape position, the video is full screen, sharp and smooth. (Rotated displays
-      are not supported.)
+- [ ] On the real TV, the video is full screen, sharp and smooth.
+- [ ] On a TV mounted on its side or upside down (if you use one), with **How the TV is mounted** set to match and
+      the Pi's screen left at normal: the idle screen, the desktop picture and a video exported for that TV are the
+      right way up.
 - [ ] Opening Staff Display Tools pauses the video, and **Start fullscreen playback** resumes it full screen.
 - [ ] Help, Release Notes (click the version), About and Settings open and read well on the TV.
 - [ ] **Display status** shows a real temperature. After an hour of video, Performance history shows steady

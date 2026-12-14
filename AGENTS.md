@@ -27,6 +27,12 @@ Read [README.md](README.md) and [docs/ROADMAP.md](docs/ROADMAP.md) first.
 - Run the tests in `tests/` before committing. Changes that touch a live display are tested on one device first.
 - Code is AGPL-3.0-or-later; add the SPDX header used in LOTTO and FEED to new source files.
 
+## Helping with a display in service
+
+Follow [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Displays are reached through the Raspberry Pi Connect
+remote shell, not SSH, which is normally off. Start with its safe checks, and ask before anything that restarts the
+Pi or stops the video.
+
 ## Attribution
 
 Matt Geiger, Temple Consulting, LLC. is the creator. Credits in the About window follow LOTTO and FEED.

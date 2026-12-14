@@ -15,9 +15,11 @@ Use the **mouse only**. Keyboard shortcuts are unreliable over Raspberry Pi Conn
 
 ## Screen Orientation
 
-LOOP supports a TV in its **normal landscape** position only. A TV on its side or upside down is **not supported** for now: over Raspberry Pi Connect, the pointer on your computer doesn't line up with a turned screen, so clicks land in the wrong place.
+A TV can be mounted in the **normal landscape** position, on its side or upside down. Choose which in **Settings > This display**, under **How the TV is mounted**. LOOP turns the idle screen and the desktop picture to match.
 
-Leave the screen orientation settings as they are: don't turn the screen in the Raspberry Pi's **Screen Configuration**, and keep **Settings > This display** on **Landscape (normal)**.
+- **Videos are not turned for you.** For a TV on its side or upside down, they must be exported already turned to match.
+- **Don't turn the screen in the Raspberry Pi's Screen Configuration.** Over Raspberry Pi Connect, the pointer on your computer wouldn't line up with the turned screen, so clicks would land in the wrong place.
+- **Staff Display Tools is not turned.** It looks turned on the TV itself, and normal on your computer over Raspberry Pi Connect.
 
 ## Open Staff Display Tools
 
